@@ -83,6 +83,8 @@ fun PrimaryButton(
     enabled: Boolean = true,
     /** The action is running: a spinner replaces the icon and taps are ignored. */
     busy: Boolean = false,
+    /** A picture of a button (the Appearance preview): not tappable, but drawn at full strength. */
+    inert: Boolean = false,
 ) {
     val c = Rcx.colors
     val shape = RoundedCornerShape(16.dp)
@@ -94,7 +96,7 @@ fun PrimaryButton(
         // Grows with a big font instead of cutting the label.
         .heightIn(min = 48.dp)
         // Dimmed so they do not look tappable; 0.6 (was 0.4) keeps the label readable in dark theme.
-        .alpha(if (enabled) 1f else 0.6f)
+        .alpha(if (enabled || inert) 1f else 0.6f)
         .clip(shape)
 
     // Main buttons follow the rider's colour mix and button style; secondary ones stay a faint accent.
@@ -112,7 +114,7 @@ fun PrimaryButton(
     Box(
         modifier = styled
             .then(if (enabled && !busy) Modifier.clickable(interaction, LocalIndication.current, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -259,28 +261,39 @@ fun BackHeader(
                     1.dp.toPx(),
                 )
             }
-            .padding(horizontal = 16.dp, vertical = 12.dp - 3.dp * lift),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            // The back target is 48 dp (H8) but looks 36 dp: the 6 dp it gains each side comes out of the padding, so the header looks as before.
+            .padding(
+                start = if (showBack) 10.dp else 16.dp, end = 16.dp,
+                top = (if (showBack) 6.dp else 12.dp) - 3.dp * lift,
+                bottom = (if (showBack) 6.dp else 12.dp) - 3.dp * lift,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(if (showBack) 6.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showBack) Box(
             Modifier
-                .size(36.dp)
-                .then(
-                    if (isGlass) Modifier.glassButton(shape, c.blue, strong = false)
-                    else Modifier.clip(shape)
-                        .background(c.blue.copy(alpha = 0.07f))
-                        .border(1.dp, c.blue.copy(alpha = 0.133f), shape)
-                )
+                .size(48.dp)
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                contentDescription = "Back",
-                modifier = Modifier.size(18.dp),
-                tint = c.blue,
-            )
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .then(
+                        if (isGlass) Modifier.glassButton(shape, c.blue, strong = false)
+                        else Modifier.clip(shape)
+                            .background(c.blue.copy(alpha = 0.07f))
+                            .border(1.dp, c.blue.copy(alpha = 0.133f), shape)
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Back",
+                    modifier = Modifier.size(18.dp),
+                    tint = c.blue,
+                )
+            }
         }
         Text(
             text = title,
@@ -314,7 +327,7 @@ fun ClusterGreetingPreview(name: String, modifier: Modifier = Modifier) {
             .border(1.dp, Color(0xFF1E2A36), shape)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text("ON YOUR SCOOTER'S DISPLAY", style = RcxType.MonoTiny.copy(fontSize = 8.sp), color = Color(0xFF5B6B7A))
+        Text("ON YOUR SCOOTER'S DISPLAY", style = RcxType.MonoTiny.copy(fontSize = 12.sp), color = Color(0xFF5B6B7A))
         Text(
             if (shown.isEmpty()) "WELCOME" else "WELCOME $shown",
             style = RcxType.Mono.copy(fontSize = 15.sp),

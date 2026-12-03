@@ -55,4 +55,12 @@ class ServiceReminderRuleTest {
         assertNull(ServiceReminderRule.reminderKey(status(daysAgo = 10), enabled = true))
         assertNull(ServiceReminderRule.reminderKey(ServiceStatus(), enabled = true))
     }
+
+    @Test
+    fun `the reminder text follows the rider's unit (M21)`() {
+        val s = ServiceStatus(lastServiceOdometerKm = 1_000, lastServiceAt = System.currentTimeMillis() - 10 * day, currentOdometerKm = 5_000, intervalKm = 3_000, intervalDays = 90)
+        assertEquals("1,000 km over", ServiceReminderRule.detail(s))
+        assertEquals("${DistanceUnit.MILES.format(1_000)} over", ServiceReminderRule.detail(s, DistanceUnit.MILES))
+        assertTrue(ServiceReminderRule.detail(s, DistanceUnit.MILES).contains("mi"))
+    }
 }

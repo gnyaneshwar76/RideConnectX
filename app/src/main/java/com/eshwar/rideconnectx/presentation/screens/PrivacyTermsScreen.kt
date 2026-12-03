@@ -89,7 +89,7 @@ fun PrivacyTermsScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 item {
-                    SettingsGroup(stringResource(R.string.priv_data_title), Icons.Filled.Lock) {
+                    SettingsGroup(stringResource(R.string.priv_data_title), Icons.Filled.Lock, rowGap = 12.dp) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
                                 R.string.priv_data_rides, R.string.priv_data_service,

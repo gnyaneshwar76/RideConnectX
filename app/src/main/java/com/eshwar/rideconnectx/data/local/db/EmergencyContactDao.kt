@@ -47,6 +47,10 @@ interface EmergencyContactDao {
     @Query("UPDATE emergency_contacts SET isPrimary = 1 WHERE ownerId = :owner AND id = :id")
     suspend fun markPrimary(owner: String, id: Long)
 
+    /** One owner's rows only (Delete local data). */
+    @Query("DELETE FROM emergency_contacts WHERE ownerId = :owner")
+    suspend fun clear(owner: String)
+
     /** Only one contact may be primary, so the swap has to be atomic. */
     @Transaction
     suspend fun setPrimary(owner: String, id: Long) {

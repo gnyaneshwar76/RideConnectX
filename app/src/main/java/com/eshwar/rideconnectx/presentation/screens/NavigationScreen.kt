@@ -476,7 +476,7 @@ private fun ManeuverCard(maneuver: NavManeuver, modifier: Modifier = Modifier) {
             // Unknown turn distance (blank after the hold) shows no "IN" line at all.
             if (maneuver.distanceToTurn.isNotBlank()) Text(
                 "IN ${maneuver.distanceToTurn.uppercase()}",
-                style = RcxType.MonoTiny.copy(fontSize = 10.sp),
+                style = RcxType.MonoTiny.copy(fontSize = 12.sp),
                 color = c.muted,
             )
             Text(
@@ -561,7 +561,7 @@ private fun Readout(label: String, value: String, highlight: Boolean, modifier: 
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         Spacer(Modifier.height(3.dp))
-        Text(label, style = RcxType.BodySmall.copy(fontSize = 10.sp), color = c.muted)
+        Text(label, style = RcxType.BodySmall.copy(fontSize = 12.sp), color = c.muted)
     }
 }
 
@@ -598,7 +598,7 @@ private fun RelayStatus(
     ) {
         Text(
             message,
-            style = RcxType.BodySmall.copy(fontSize = 10.sp),
+            style = RcxType.BodySmall.copy(fontSize = 12.sp),
             color = c.muted,
             modifier = Modifier.weight(1f),
         )
@@ -642,12 +642,15 @@ private fun arrowWords(code: Int): String = when (arrowDegrees(code)) {
     else -> "straight ahead"
 }
 
+private val THOUSANDS = Regex("""[1-9]\d{0,2}(,\d{3})+""")
 private val METRES = Regex("""(\d+(?:[.,]\d+)?)\s*(km|m)""", RegexOption.IGNORE_CASE)
 
 /** "200 m" / "1.2 km" to metres; 0 when there is no distance. */
 private fun metresOf(text: String): Int {
     val m = METRES.find(text) ?: return 0
-    val v = m.groupValues[1].replace(',', '.').toFloatOrNull() ?: return 0
+    val raw = m.groupValues[1]
+    // ",ddd" after 1-3 digits not starting with 0 is a thousands separator ("1,234 km"); else a decimal comma.
+    val v = (if (THOUSANDS.matches(raw)) raw.replace(",", "") else raw.replace(',', '.')).toFloatOrNull() ?: return 0
     return (if (m.groupValues[2].equals("km", true)) v * 1000 else v).toInt()
 }
 

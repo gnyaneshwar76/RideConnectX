@@ -55,6 +55,8 @@ class AuthRepositoryImpl @Inject constructor(
     @ApplicationScope private val appScope: CoroutineScope,
     private val rides: RideRepository,
     private val linkStore: com.eshwar.rideconnectx.data.remote.EmailLinkStore,
+    private val rideLog: com.eshwar.rideconnectx.data.nav.RideLog,
+    private val rideDraft: com.eshwar.rideconnectx.data.local.RideDraftStore,
 ) : AuthRepository {
 
     private companion object {
@@ -176,6 +178,41 @@ class AuthRepositoryImpl @Inject constructor(
         return firestore.fetchLogins(uid)
     }
 
+    override suspend fun signOutOtherPhones(activity: Activity, password: String?): AuthResult = appScope.async {
+        val session = prefs.session.first()
+        if (session.isGuest || session.uid.isEmpty()) {
+            return@async AuthResult.Failure(AuthError.Unknown("Sign in first."))
+        }
+        val proof = reproveIdentity(session.method, password, activity)
+        if (proof is AuthResult.Failure) return@async proof
+        val authTime = remote.authTimeSeconds(forceRefresh = true)
+            ?: return@async AuthResult.Failure(AuthError.NoInternet)
+        firestore.setNotBefore(session.uid, authTime).fold(
+            onSuccess = { AuthResult.Success(session) },
+            onFailure = {
+                Log.w(TAG, "Sign-out of other phones refused (${it.javaClass.simpleName})")
+                AuthResult.Failure(AuthError.Unknown("Couldn't sign out the other phones. Check your internet and try again."))
+            },
+        )
+    }.await()
+
+    override suspend fun signOutIfRevoked() {
+        val session = prefs.session.first()
+        if (session.isGuest || session.uid.isEmpty()) return
+        val notBefore = firestore.fetchNotBefore(session.uid) ?: return
+        val mine = remote.authTimeSeconds(forceRefresh = false) ?: return
+        if (mine < notBefore) signOut()
+    }
+
+    /** Password accounts re-enter it, Google re-picks; an email link only counts when it is minutes old. */
+    private suspend fun reproveIdentity(method: LoginMethod, password: String?, activity: Activity): AuthResult =
+        when (method) {
+            LoginMethod.EMAIL -> remote.reauthenticateWithPassword(password.orEmpty())
+            LoginMethod.EMAIL_LINK ->
+                if (remote.isSignInRecent()) AuthResult.Success(prefs.session.first()) else AuthResult.Failure(AuthError.SignInTooOld)
+            else -> remote.reauthenticateWithGoogle(activity)
+        }
+
     /** Fire and forget: the sign-in never waits on, or fails because of, its history record. */
     private fun recordLogin(user: UserSession) {
         val method = LoginHistory.methodKey(user.method) ?: return
@@ -186,7 +223,7 @@ class AuthRepositoryImpl @Inject constructor(
                     method, android.os.Build.MANUFACTURER, android.os.Build.MODEL,
                     android.os.Build.VERSION.RELEASE, com.eshwar.rideconnectx.BuildConfig.VERSION_NAME,
                 ),
-            ).onFailure { Log.w(TAG, "Sign-in record not saved", it) }
+            ).onFailure { Log.w(TAG, "Sign-in record not saved (${it.javaClass.simpleName})") }
         }
     }
 
@@ -243,6 +280,11 @@ class AuthRepositoryImpl @Inject constructor(
         }
         clearReadings()
 
+        // M14: edits still queued (name, city, photo) reach the server before the offline copy is wiped,
+        // or the old cloud values would come back at the next sign-in. Offline they are lost.
+        if (!session.isGuest && session.uid.isNotEmpty() && !firestore.flushPendingWrites()) {
+            Log.w(TAG, "Cloud edits not confirmed before sign-out")
+        }
         remote.signOut(context)
         firestore.clearLocalCache()
         prefs.clearSession()
@@ -298,22 +340,16 @@ class AuthRepositoryImpl @Inject constructor(
         }
         val uid = session.uid
 
-        val proof = when (session.method) {
-            LoginMethod.EMAIL -> remote.reauthenticateWithPassword(password.orEmpty())
-            // No password to re-check: Firebase accepts a sign-in from the last few minutes.
-            LoginMethod.EMAIL_LINK ->
-                if (remote.isSignInRecent()) AuthResult.Success(session) else AuthResult.Failure(AuthError.SignInTooOld)
-            else -> remote.reauthenticateWithGoogle(activity)
-        }
+        val proof = reproveIdentity(session.method, password, activity)
         if (proof is AuthResult.Failure) return proof
 
         firestore.deleteUser(uid).onFailure {
-            Log.e(TAG, "Cloud delete failed", it)
+            Log.e(TAG, "Cloud delete failed (${it.javaClass.simpleName})")
             return AuthResult.Failure(AuthError.Unknown("Couldn't delete your cloud data. Check your internet and try again."))
         }
-        val result = remote.deleteAccount()
-        if (result is AuthResult.Failure) return result
-
+        // The cloud copy is already gone, so the phone's rows go now: a kill or a failed account delete
+        // after this point must not leave this account's rows behind for ever (L5). The ride log (road
+        // names) and the unfinished-ride draft are cleared with them.
         database.openHelper.writableDatabase.apply {
             beginTransaction()
             try {
@@ -323,6 +359,11 @@ class AuthRepositoryImpl @Inject constructor(
                 endTransaction()
             }
         }
+        rideLog.clear()
+        rideDraft.clear()
+        val result = remote.deleteAccount()
+        if (result is AuthResult.Failure) return result
+
         sessionStore.clearPendingReadings()
         remote.signOut(context)
         firestore.clearLocalCache()
@@ -413,21 +454,22 @@ class AuthRepositoryImpl @Inject constructor(
         // Failure: the screen would show "couldn't sync" over a working account.
         // The outcome rides on Success for the screen to word as it likes.
         val outcome = SyncOutcome.of(synced.exceptionOrNull())
-        synced.exceptionOrNull()?.let { Log.w(TAG, "Profile write not confirmed ($outcome)", it) }
+        synced.exceptionOrNull()?.let { Log.w(TAG, "Profile write not confirmed ($outcome) (${it.javaClass.simpleName})") }
         return (this as AuthResult.Success).copy(sync = outcome)
     }
 
     private suspend fun abandonSignIn(): AuthResult {
         Log.e(TAG, "Account unreachable - sign-in undone")
         remote.signOut(context)
-        prefs.clearSession()
+        // M22: the session is only saved at the very end of persist(), so whatever session was here
+        // before (a guest's) is still intact and must stay.
         return AuthResult.Failure(AuthError.Unknown("Couldn't reach your account. Check your internet and try again."))
     }
 
     override suspend fun addGuestDataToAccount(): AuthResult = appScope.async {
         val session = prefs.session.first()
         val data = firestore.fetchUser(session.uid).getOrElse {
-            Log.e(TAG, "Guest merge: account read failed", it)
+            Log.e(TAG, "Guest merge: account read failed (${it.javaClass.simpleName})")
             return@async AuthResult.Failure(AuthError.Unknown("Couldn't reach your account. Check your internet and try again."))
         }
         // The account's profile wins; the guest's rides, service records and
@@ -446,7 +488,11 @@ class AuthRepositoryImpl @Inject constructor(
         remote.signOut(context)
         prefs.clearSession()
         prefs.setGuestMergePending(false)
-        // The guest profile and its "take me with you" mark stay for the next account.
+        // M22: ASK only happens for a guest, so put the guest session back (the guest's own name is
+        // the rider name); the guest profile and its "take me with you" mark stay for the next account.
+        prefs.saveSession(
+            UserSession(name = prefs.riderName.first().ifBlank { AutoSetup.GUEST_NAME }, method = LoginMethod.GUEST),
+        )
     }
 
     /**
@@ -556,11 +602,22 @@ class AuthRepositoryImpl @Inject constructor(
                 OWNED_TABLES.forEach {
                     execSQL("UPDATE OR IGNORE $it SET ownerId = ? WHERE ownerId = ?", arrayOf(uid, GUEST))
                 }
+                // The account may already have seeded its own tasks: the guest's copies would double every one (L5).
+                execSQL(
+                    "DELETE FROM service_tasks WHERE ownerId = ? AND EXISTS (SELECT 1 FROM service_tasks WHERE ownerId = ?)",
+                    arrayOf(GUEST, uid),
+                )
                 // The account may already have an SOS contact; keep only its oldest primary.
                 execSQL(
                     "UPDATE emergency_contacts SET isPrimary = 0 WHERE ownerId = ? AND isPrimary = 1 " +
                         "AND id <> (SELECT id FROM emergency_contacts WHERE ownerId = ? AND isPrimary = 1 " +
                         "ORDER BY createdAt ASC LIMIT 1)",
+                    arrayOf(uid, uid),
+                )
+                // Account plus guest can exceed the 3-contact cap (SafetyRepository.MAX_CONTACTS): keep 3, primary first.
+                execSQL(
+                    "DELETE FROM emergency_contacts WHERE ownerId = ? AND id NOT IN " +
+                        "(SELECT id FROM emergency_contacts WHERE ownerId = ? ORDER BY isPrimary DESC, createdAt ASC LIMIT 3)",
                     arrayOf(uid, uid),
                 )
                 setTransactionSuccessful()
@@ -599,6 +656,7 @@ class AuthRepositoryImpl @Inject constructor(
         val (owner, c) = sessionStore.pendingReadings.first() ?: return@launch
         if (owner != uid) return@launch // someone else's - stays hidden
         sessionStore.cacheTelemetry(c.odometerKm, c.tripAKm, c.tripBKm, c.fuelSegments, c.capturedAt)
+        servicePrefs.recordOdometer(c.odometerKm)
         if (uploadReadings(uid, c)) sessionStore.clearPendingReadings()
     }
 
@@ -613,6 +671,7 @@ class AuthRepositoryImpl @Inject constructor(
         val r = (data?.get("scooter") as? Map<*, *>)?.get(LAST_READINGS) as? Map<*, *> ?: return
         val odo = (r["odometerKm"] as? Number)?.toInt() ?: return
         if (!ServicePreferencesStore.isPlausibleOdometer(0, odo)) return
+        servicePrefs.recordOdometer(odo)   // L5: Service's "next in X km" needs it before the scooter connects
         sessionStore.cacheTelemetry(
             odometerKm = odo,
             tripAKm = (r["tripAKm"] as? Number)?.toFloat() ?: 0f,

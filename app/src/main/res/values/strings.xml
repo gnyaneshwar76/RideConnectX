@@ -55,7 +55,7 @@
     <string name="intro_tagline">Premium navigation and ride intelligence for every connected vehicle.</string>
     <string name="intro_get_started">Get Started</string>
     <string name="intro_start">Start</string>
-    <string name="intro_sign_in">Already have an account? Sign in</string>
+    <string name="intro_sign_in">Sign in</string>
     <string name="intro_lets_go">Let\'s Go</string>
     <string name="intro_nav_title">Turn-by-Turn Navigation</string>
     <string name="intro_nav_desc">Real-time navigation delivered to your vehicle\'s display. Eyes on road — always.</string>
@@ -165,12 +165,12 @@
     <string name="appearance_hide">Hide</string>
     <string name="settings_notif_apps">Alert apps</string>
     <string name="settings_notif_important">Important</string>
-    <string name="settings_notif_medium">Medium</string>
+    <string name="settings_notif_medium">Extra alerts</string>
     <string name="settings_notif_important_sub">Shown on your cluster by default</string>
     <string name="settings_notif_medium_sub">In the list; on the cluster only when switched on</string>
     <string name="settings_notif_empty">Apps appear here after they send a notification.</string>
     <string name="settings_bluetooth">Bluetooth</string>
-    <string name="settings_forget">Forget this vehicle</string>
+    <string name="settings_forget">Forget</string>
     <string name="settings_forget_sub">Stops reconnecting until you pair again</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_ride_notifs">Ride notifications</string>
@@ -276,8 +276,8 @@
     <string name="perm_photos_why">Lets you set your rider profile picture. On Android 14 and later you can allow only selected photos rather than your whole gallery — the app works either way.</string>
 
     <!-- 21 Profile -->
-    <string name="profile_change_photo">Change photo</string>
-    <string name="profile_remove_photo">Remove photo</string>
+    <string name="profile_change_photo">Change</string>
+    <string name="profile_remove_photo">Remove</string>
     <string name="profile_photo_title">Profile picture</string>
 
     <!-- 22 Appearance — surface style -->
@@ -291,8 +291,8 @@
     <string name="safety_sec_accident">If you have an accident</string>
     <string name="safety_sec_contacts">Emergency Contacts</string>
     <string name="safety_contacts_max">You have the maximum of %1$d emergency contacts. Remove one to add another.</string>
-    <string name="safety_choose_contacts">Choose from contacts</string>
-    <string name="safety_enter_manually">Enter a number manually</string>
+    <string name="safety_choose_contacts">From contacts</string>
+    <string name="safety_enter_manually">Type number</string>
     <string name="safety_share_location">Share my location</string>
     <string name="safety_no_fix">No location fix yet — check that location is on.</string>
     <string name="safety_emergency">EMERGENCY</string>
@@ -381,6 +381,11 @@
     <string name="service_in">in %1$s</string>
     <string name="service_edit_task_cd">Edit %1$s</string>
     <string name="service_add_task">Add a task</string>
+    <string name="service_add_record_short">Add record</string>
+    <string name="service_add_task_short">Add task</string>
+    <string name="signin_show_password">Show password</string>
+    <string name="signin_hide_password">Hide password</string>
+    <string name="stats_chart_desc">Distance chart. Total %1$s. Best: %2$s.</string>
     <string name="service_edit">Edit</string>
     <string name="service_delete">Delete</string>
     <string name="service_no_records">No service records yet</string>
@@ -514,9 +519,9 @@
     <string name="my_scooter_auto_connect">Auto-connect</string>
     <string name="my_scooter_auto_connect_on">Reconnects on its own when the scooter is on and near. Forgetting stops that.</string>
     <string name="my_scooter_auto_connect_off">Off until you pair a scooter.</string>
-    <string name="my_scooter_connect_now">Connect now</string>
+    <string name="my_scooter_connect_now">Connect</string>
     <string name="my_scooter_disconnect">Disconnect</string>
-    <string name="my_scooter_pair">Pair a scooter</string>
+    <string name="my_scooter_pair">Pair scooter</string>
     <string name="my_scooter_forget_title">Forget this vehicle?</string>
     <string name="my_scooter_forget_body">RideConnectX will disconnect and stop reconnecting on its own. You can pair again at any time.</string>
     <string name="my_scooter_forget_confirm">Forget</string>
@@ -559,6 +564,7 @@
     <!-- Service page -->
     <string name="service_reminders_title">Reminders</string>
     <string name="service_remind_before">Remind me before</string>
+    <string name="service_remind_custom">Custom</string>
     <string name="service_remind_before_sub">The reminder comes this far before the service is due</string>
     <string name="service_no_tasks">No tasks yet. Add one with the button below.</string>
     <string name="service_saved">Saved</string>
@@ -574,7 +580,11 @@
     <string name="alerts_group_main">Alerts</string>
     <string name="alerts_important">Important</string>
     <string name="alerts_important_sub">Calls, missed calls and messages</string>
-    <string name="alerts_medium">Medium</string>
+    <string name="alerts_consent_title">Show %1$s on your scooter?</string>
+    <string name="alerts_consent_body">RideConnectX will read their notifications on this phone and send the sender name, and a short preview if you chose it, to your scooter. Code and bank texts: sender name only. Nothing is uploaded.</string>
+    <string name="alerts_consent_access">Next, Android opens Notification access. Switch RideConnectX on there. If it is greyed out, open App info, then Allow restricted settings.</string>
+    <string name="alerts_consent_allow">Allow</string>
+    <string name="alerts_medium">Extra alerts</string>
     <string name="alerts_medium_sub">Social apps, calendar and alarms</string>
     <string name="alerts_text_group">Message text</string>
     <string name="alerts_text_name_only">Name only</string>

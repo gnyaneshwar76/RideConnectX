@@ -164,7 +164,7 @@ fun SplashScreen(onFinished: () -> Unit) {
 
             Text(
                 text = "SMART NAVIGATION",
-                style = RcxType.MonoTiny.copy(fontSize = 10.sp, letterSpacing = 2.5.sp),
+                style = RcxType.MonoTiny.copy(fontSize = 12.sp, letterSpacing = 2.5.sp),
                 color = c.text.copy(alpha = 0.72f),
                 modifier = Modifier.alpha(textAlpha),
             )
@@ -174,7 +174,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             // Was hardcoded "v2.5.0" while the build was 1.0, so the splash and
             // the About screen disagreed about which app this is.
             text = "v${BuildConfig.VERSION_NAME}",
-            style = RcxType.Mono.copy(fontSize = 10.sp),
+            style = RcxType.Mono.copy(fontSize = 12.sp),
             color = c.muted,
             modifier = Modifier
                 .align(Alignment.BottomCenter)

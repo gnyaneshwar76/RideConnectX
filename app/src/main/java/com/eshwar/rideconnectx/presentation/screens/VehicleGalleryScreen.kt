@@ -93,7 +93,7 @@ fun VehicleGalleryScreen(onContinue: () -> Unit = {}) {
 private fun SectionLabel(text: String) {
     Text(
         text,
-        style = RcxType.MonoTiny.copy(fontSize = 10.sp),
+        style = RcxType.MonoTiny.copy(fontSize = 12.sp),
         color = Rcx.colors.muted,
         modifier = Modifier.padding(top = 8.dp),
     )
@@ -121,7 +121,7 @@ private fun VehicleCard(vehicle: Vehicle) {
                     if (vehicle.tag.isNotEmpty()) {
                         Text(
                             vehicle.tag.uppercase(),
-                            style = RcxType.Mono.copy(fontSize = 9.sp),
+                            style = RcxType.Mono.copy(fontSize = 12.sp),
                             color = vehicle.accent,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))

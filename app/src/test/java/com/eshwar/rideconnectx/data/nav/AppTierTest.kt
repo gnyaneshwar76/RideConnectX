@@ -132,4 +132,37 @@ class AppTierTest {
         assertEquals(AppTiers.MessageView("Asha", "", AppTiers.SENSITIVE_LABEL), v)
         assertEquals("See you at the cafe at 5", AppTiers.messageView("Asha", "See you at the cafe at 5").clusterText)
     }
+
+    @Test fun moreBankAndCodeTextsAreNameOnly() {
+        listOf("Spent Rs.500 on HDFC Bank Card x1234 at Shop", "Sent Rs.500 via UPI Ref 1234", "Rs 2000 withdrawn", "Rs.  500 paid, bal 9000",
+            "Enter 4829 to log in", "Authenticate with 123456", "Code: 482913", "२३४५६७ कोड OTP", "Rupees 500 debited")
+            .forEach { assertEquals(it, AppTiers.SENSITIVE_LABEL, AppTiers.messageView("Bank", it).historyBody) }
+    }
+
+    @Test fun shortCodeSenderAndSmsNumbersAreNameOnly() {
+        assertEquals(AppTiers.MessageView("VM-HDFCBK", "", AppTiers.SENSITIVE_LABEL), AppTiers.messageView("VM-HDFCBK", "Hello there"))
+        assertEquals(AppTiers.SENSITIVE_LABEL, AppTiers.messageView("Ravi", "bill is 2450", fromSms = true).historyBody)
+        assertEquals("bill is 2450", AppTiers.messageView("Ravi", "bill is 2450").historyBody) // chat apps keep it
+        assertEquals("See you soon", AppTiers.messageView("Ravi", "See you soon", fromSms = true).historyBody)
+    }
+
+    @Test fun smsAmountsAndLongNumbersAreNameOnlyOnlyFromSms() {
+        listOf("Pay \$12 now", "Rs.500 due", "got ₹ 99", "owe 50 rupees", "2024 trip", "EUR 5 left", "call 9876543210").forEach {
+            assertEquals(it, AppTiers.SENSITIVE_LABEL, AppTiers.messageView("Ravi", it, fromSms = true).historyBody)
+            assertEquals(it, "", AppTiers.messageView("Ravi", it, fromSms = true).clusterText)
+        }
+        listOf("see you at 7", "room 101", "ok 3 pm", "Happy birthday").forEach {
+            assertEquals(AppTiers.preview(it), AppTiers.messageView("Ravi", it, fromSms = true).historyBody)
+        }
+        assertEquals("Pay \$12 now", AppTiers.messageView("Ravi", "Pay \$12 now").historyBody)
+    }
+
+    @Test fun dialerPackagesAreCallSourcesButNotImportantByName() {
+        listOf("com.android.incallui", "com.android.server.telecom", "com.android.dialer", "com.google.android.dialer",
+            "com.samsung.android.dialer", "com.samsung.android.incallui").forEach {
+            assertTrue(it, it in AppTiers.TELECOM_PACKAGES)
+            assertEquals(it, AppTier.IMPORTANT, tier(it, call = true))
+        }
+        assertEquals(AppTier.IGNORED, tier("com.android.dialer")) // a spoofer's plain post is not trusted
+    }
 }

@@ -114,6 +114,8 @@ object RideKeepRules {
 interface RideCloud {
     /** Existing slot docs: slot id to startedAt. */
     suspend fun fetchRideSlots(uid: String): Result<Map<String, Long>>
+    /** Every ride document the account holds, slot id to its fields (restore after a reinstall, a new phone or Delete local data). */
+    suspend fun fetchRides(uid: String): Result<Map<String, Map<String, Any?>>>
     suspend fun createRideInSlot(uid: String, slot: String, ride: Map<String, Any>): Result<Unit>
     suspend fun deleteRideSlot(uid: String, slot: String): Result<Unit>
 }
@@ -157,9 +159,12 @@ class RideRepository @Inject constructor(
 
     private val syncLock = Mutex()
 
-    /** Saves a finished GPS ride locally as PENDING. */
-    suspend fun recordRide(ride: RideEntity): Long {
-        val ownerId = owner.currentId()
+    /** Who owns new rows right now; RideTracker watches it to save a ride for the account that rode it (M15). */
+    val currentOwner: Flow<String> get() = owner.current
+
+    /** Saves a finished GPS ride locally as PENDING, for [forOwner] when given (a ride finished across a sign-out), else the current owner. */
+    suspend fun recordRide(ride: RideEntity, forOwner: String? = null): Long {
+        val ownerId = forOwner ?: owner.currentId()
         // The same ride can arrive twice (a saved in-progress ride replayed
         // after the app was killed); its start time is its identity.
         if (dao.countStartedAt(ownerId, ride.startedAt) > 0) return -1L
@@ -227,16 +232,61 @@ class RideRepository @Inject constructor(
     suspend fun syncPending(): Boolean = syncLock.withLock {
         val session = prefs.session.first()
         if (!session.syncsToCloud || session.uid.isBlank()) return true
+        // H6: once per account per app run, read the kept rides back so a new phone or a reinstall
+        // shows them and the 10 cloud slots are not left full of rides the phone cannot see.
+        if (restoredUid != session.uid) {
+            if (!restoreRides(dao, cloud, session.uid)) return false
+            restoredUid = session.uid
+        }
         syncRides(dao, cloud, session.uid)
     }
 
+    @Volatile private var restoredUid: String? = null
+
+    /** Delete local data wipes the rows, so the next sign-in must read the cloud rides back again. */
+    fun forgetRestore() { restoredUid = null }
+
 }
 
+// Clamped to what firestore.rules accepts, so one odd ride (a 30 hour "ride") is not refused for ever (M13).
 private fun RideEntity.toCloud(): Map<String, Any> = mapOf(
-    "startedAt" to startedAt, "endedAt" to endedAt, "distanceMeters" to distanceMeters,
-    "durationMillis" to durationMillis, "topSpeedKmh" to topSpeedKmh, "avgSpeedKmh" to avgSpeedKmh,
+    "startedAt" to startedAt, "endedAt" to endedAt, "distanceMeters" to distanceMeters.coerceIn(0, 5_000_000),
+    "durationMillis" to durationMillis.coerceIn(0L, 86_400_000L),
+    "topSpeedKmh" to topSpeedKmh.coerceIn(0, 150), "avgSpeedKmh" to avgSpeedKmh.coerceIn(0, 150),
     "title" to title, "vehicleId" to vehicleId, "route" to route, "source" to source,
 )
+
+/**
+ * Reads the account's kept rides into local rows (KEPT, already in the cloud, slot set).
+ * A ride whose start time is already local, in any state, is left alone: nothing is
+ * duplicated and a ride the rider deleted (tombstone) does not come back. Returns false
+ * when the read failed, so the caller retries later.
+ */
+internal suspend fun restoreRides(dao: RideDao, cloud: RideCloud, uid: String): Boolean {
+    val docs = cloud.fetchRides(uid).getOrElse { return false }
+    for ((slot, d) in docs) {
+        val start = (d["startedAt"] as? Number)?.toLong() ?: continue
+        val end = (d["endedAt"] as? Number)?.toLong() ?: continue
+        if (dao.countStartedAt(uid, start) > 0) continue
+        dao.insert(
+            RideEntity(
+                ownerId = uid, startedAt = start, endedAt = end,
+                distanceMeters = (d["distanceMeters"] as? Number)?.toInt() ?: 0,
+                durationMillis = (d["durationMillis"] as? Number)?.toLong() ?: (end - start).coerceAtLeast(0),
+                topSpeedKmh = (d["topSpeedKmh"] as? Number)?.toInt() ?: 0,
+                avgSpeedKmh = (d["avgSpeedKmh"] as? Number)?.toInt() ?: 0,
+                title = d["title"] as? String ?: "", vehicleId = d["vehicleId"] as? String ?: "",
+                route = d["route"] as? String ?: "", source = d["source"] as? String ?: "gps",
+                keepState = KeepState.KEPT, expiresAt = null,
+                cloudState = CloudState.UPLOADED, cloudSlot = slot,
+            )
+        )
+    }
+    return true
+}
+
+/** The server said no to this document (rules), as opposed to no network or a timeout. */
+class CloudRefusedException(cause: Throwable) : Exception("cloud refused the ride", cause)
 
 /** The cloud sync itself (tombstones, slot pick, slot race, full cloud). Split out so it can be tested. */
 internal suspend fun syncRides(dao: RideDao, cloud: RideCloud, uid: String): Boolean {
@@ -261,7 +311,8 @@ internal suspend fun syncRides(dao: RideDao, cloud: RideCloud, uid: String): Boo
         for (attempt in 0 until RideKeepRules.MAX_CLOUD) {
             val slot = RideKeepRules.pickSlot(slots.keys)
             if (slot == null) { dao.setCloud(ride.id, CloudState.PHONE_ONLY, null); break }
-            if (cloud.createRideInSlot(uid, slot, ride.toCloud()).isSuccess) {
+            val created = cloud.createRideInSlot(uid, slot, ride.toCloud())
+            if (created.isSuccess) {
                 slots = slots + (slot to ride.startedAt)
                 dao.setCloud(ride.id, CloudState.UPLOADED, slot)
                 break
@@ -270,7 +321,12 @@ internal suspend fun syncRides(dao: RideDao, cloud: RideCloud, uid: String): Boo
             RideKeepRules.slotWithStart(slots, ride.startedAt)?.let {   // our write got through, only the answer was lost
                 dao.setCloud(ride.id, CloudState.UPLOADED, it); break
             }
-            if (slot !in slots) return false   // still free: a real failure, not a race
+            if (slot !in slots) {
+                // Still free: not a race. A rules refusal keeps this ride on the phone and the next ride goes on, or one
+                // bad ride blocks all behind it for ever (M13). Anything else (offline, timeout) is retried later.
+                if (created.exceptionOrNull() is CloudRefusedException) { dao.setCloud(ride.id, CloudState.PHONE_ONLY, null); break }
+                return false
+            }
         }
     }
     return true

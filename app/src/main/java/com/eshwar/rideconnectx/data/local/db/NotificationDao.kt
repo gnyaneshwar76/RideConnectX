@@ -14,17 +14,26 @@ interface NotificationDao {
     @Query("SELECT * FROM notifications WHERE ownerId = :owner ORDER BY createdAt DESC LIMIT 500")
     fun observeAll(owner: String): Flow<List<NotificationEntity>>
 
-    /** Today only: [since] = local midnight in epoch millis (compute it with java.time so a timezone change is safe). */
-    @Query("SELECT * FROM notifications WHERE ownerId = :owner AND createdAt >= :since ORDER BY createdAt DESC LIMIT 500")
+    /**
+     * Today only: [since] = local midnight in epoch millis (compute it with java.time so a timezone change is safe).
+     * An unread service reminder is shown until it is read (M19): it is raised once per service cycle and never again.
+     */
+    @Query(
+        "SELECT * FROM notifications WHERE ownerId = :owner AND (createdAt >= :since OR (kind = 'SERVICE' AND unread = 1)) " +
+            "ORDER BY createdAt DESC LIMIT 500"
+    )
     fun observeSince(owner: String, since: Long): Flow<List<NotificationEntity>>
 
     /** Daily clear: everything before [midnight], for every owner. */
     @Query("DELETE FROM notifications WHERE createdAt < :midnight")
     suspend fun deleteBefore(midnight: Long)
 
-    /** Retention: rows older than [cutoff] and anything beyond the newest [keep] go (N91 default: 90 days or 500). */
+    /**
+     * Retention: rows older than [cutoff] and anything beyond the newest [keep] go. An unread service
+     * reminder survives the cutoff (M19). Mirrors NotificationRepository.isPrunable.
+     */
     @Query(
-        "DELETE FROM notifications WHERE createdAt < :cutoff OR id NOT IN " +
+        "DELETE FROM notifications WHERE (createdAt < :cutoff AND NOT (kind = 'SERVICE' AND unread = 1)) OR id NOT IN " +
             "(SELECT id FROM notifications ORDER BY createdAt DESC, id DESC LIMIT :keep)"
     )
     suspend fun prune(cutoff: Long, keep: Int)

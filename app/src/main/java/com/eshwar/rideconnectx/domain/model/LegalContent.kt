@@ -129,7 +129,7 @@ object LegalContent {
     val PRIVACY = listOf(
         LegalSection(
             "1. Introduction",
-            "RideConnectX shows turn-by-turn directions, alerts and your name on your scooter's instrument cluster over Bluetooth. Last updated 22 November 2026.",
+            "RideConnectX shows turn-by-turn directions, alerts and your name on your scooter's instrument cluster over Bluetooth. Last updated 28 November 2026.",
             tail = "This policy explains what the app collects, where it goes, and what stays on your phone. Nothing is sold, and nothing is shared with advertisers. The app has no analytics, no advertising and no advertising identifier. The Bluetooth link to the cluster is not encrypted: caller and sender names cross the air in plain text. Report a problem opens your mail app with a pre-filled message; nothing is sent unless you press send.",
         ),
         LegalSection(
@@ -138,7 +138,7 @@ object LegalContent {
             bullets = listOf(
                 "Emergency contacts you add",
                 "Service records",
-                "Notification history on the Notifications page, today only, deleted at midnight: caller or sender name and kind, and for messages a preview of at most 60 characters. For one-time-code and bank or UPI texts only the sender name and the label \"Message\" are kept, never the text. The same names are shown on the cluster",
+                "Notification history on the Notifications page, today only, deleted at midnight: caller or sender name and kind, and for messages a preview of at most 60 characters. For one-time-code and bank or UPI texts, and any text message from your SMS app that has 4 or more digits or an amount of money, only the sender name and the label \"Message\" are kept, never the text. The same names are shown on the cluster",
                 "Ride log, off by default; only if you switch it on in Settings (Ride testing): Maps instructions and destination text, caller or sender names (never message text) and route times, never uploaded; delete it with Clear ride log",
                 "Paired scooter address and name",
                 "The email address you asked a sign-in link for, the time it was sent, and the times of your last link requests (to enforce a 10-minute link and 5 requests a day)",
@@ -153,23 +153,24 @@ object LegalContent {
                 "Name, email address and sign-in method",
                 "Rider name, nickname and city",
                 "Selected vehicle and colour",
-                "Account dates and a default settings record created at first sign-in",
+                "Account dates (created, last sign-in). An account made with an older version may also hold an unused default settings record",
                 "Profile photo, if you set one, at a reduced size",
                 "Your scooter's last odometer, trip and fuel readings",
-                "Your last 10 sign-ins: time, sign-in method (Google, email and password, or email link), phone model, Android version and app version. No IP address, no location and no device ID. You can see them in Profile → Recent sign-ins, to spot a sign-in that was not you; older ones are deleted automatically.",
+                "Your last 10 sign-ins: time, sign-in method (Google, email and password, or email link), phone model, Android version and app version. No IP address, no location and no device ID. You can see them in Profile → Recent sign-ins, to spot a sign-in that was not you; when there are 10, the oldest is overwritten.",
+                "If you use Sign out all other phones: one number, the time you last proved who you are, so older sign-ins are refused.",
                 "Rides you keep (maximum 10): start and end time, distance, duration, top and average speed, title, vehicle and the route (GPS points, precise location history).",
             ),
-            tail = "While the scooter is connected the app records your ride route with GPS and saves it on the phone. A ride you do not keep is deleted automatically 30 days after it ended. Only a ride you keep while signed in is uploaded; deleting it removes the cloud copy. As a guest, nothing is uploaded.",
+            tail = "While the scooter is connected the app records your ride route with GPS and saves it on the phone. A ride you do not keep is deleted automatically 30 days after it ended. Only a ride you keep while signed in is uploaded; deleting it removes the cloud copy. Signing in on another phone, or again after Delete local data, brings your kept rides back from your account. As a guest, nothing is uploaded.",
         ),
         LegalSection(
             "4. Permissions",
             "Each permission is used only for the feature named:",
             bullets = listOf(
                 "Bluetooth: find and connect to your scooter.",
-                "Notification access: read the Google Maps navigation notification to draw the next turn on the cluster, and read call and message notifications (caller or sender name, and message text for messages) to show alerts on the cluster. This is processed on the phone and sent only to your scooter. For a message, a preview of at most 60 characters is kept on the phone for today only and deleted at midnight. It is never uploaded or sent anywhere. For one-time-code and bank or UPI texts only the sender name is used; the text is never stored, shown or sent. A name with no Latin letters is shown as the fixed label \"New message\".",
+                "Notification access: read the Google Maps navigation notification to draw the next turn on the cluster, and read call and message notifications (caller or sender name, and message text for messages) to show alerts on the cluster. This is processed on the phone and sent only to your scooter. For a message, a preview of at most 60 characters is kept on the phone for today only and deleted at midnight. It is never uploaded or sent anywhere. For one-time-code and bank or UPI texts, and any text message from your SMS app that has 4 or more digits or an amount of money, only the sender name is used; the text is never stored, shown or sent. A name with no Latin letters is shown as the fixed label \"New message\".",
                 "Location: share your position when you tap share on SOS; fill in your city; count down the distance to the next turn while you navigate (on the phone only, not stored); record your ride route while the scooter is connected; find nearby service centres.",
-                "Contacts: only when you pick an emergency contact. The app keeps that one name and number.",
-                "Photos: only when you choose a profile picture.",
+                "Contacts: you pick one with the system contact picker. The app gets only that one name and number and has no access to your contacts list.",
+                "Photos: you pick one with the system photo picker. The app gets only that picture and has no access to your gallery.",
                 "Phone state: read your mobile signal strength to show bars on the cluster. Calls, call log and your number are not read.",
                 "Notifications: show the ongoing notification Android requires while connected.",
             ),
@@ -196,7 +197,7 @@ object LegalContent {
             bullets = listOf(
                 "Use the app as a guest; nothing is uploaded.",
                 "Sign out; your last readings are saved to your account and your profile is removed from the phone.",
-                "Delete local data from the app; it removes rides, notifications, service records, emergency contacts, the paired scooter, cached readings, the ride log, your avatar and profile preferences.",
+                "Delete local data from the app; it removes the current account's rides, notifications, service records, tasks and emergency contacts from the phone, and also the paired scooter, cached readings, the ride log, your avatar and profile preferences, and signs you out. Signed in, your kept rides (at most 10) and profile come back from your account when you sign in again; SOS contacts and service records do not.",
                 "Delete your account in Profile; your cloud data and that account's data on the phone are deleted.",
                 "Revoke any permission in Android Settings.",
             ),

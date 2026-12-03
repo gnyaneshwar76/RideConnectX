@@ -236,8 +236,6 @@ fun PermissionDetailsScreen(onBack: () -> Unit) {
                     PermGroup(
                         stringResource(R.string.perm_group_optional),
                         listOf(
-                            runtimeRow(AppPermissions.contacts, Icons.Filled.Contacts),
-                            runtimeRow(AppPermissions.photos, Icons.Filled.Image),
                             // Declared in the manifest, so it is listed here too: signal bars on the display.
                             runtimeRow(AppPermissions.phoneSignal, Icons.Filled.SignalCellularAlt),
                         ),
@@ -290,7 +288,7 @@ private fun PermGroup(title: String, rows: List<PermRow>) {
     Column {
         Text(
             title.uppercase(),
-            style = RcxType.MonoTiny.copy(fontSize = 11.sp),
+            style = RcxType.MonoTiny.copy(fontSize = 12.sp),
             color = c.muted,
             modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
         )

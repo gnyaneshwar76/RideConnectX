@@ -115,14 +115,6 @@ fun IntroScreen(onStart: () -> Unit, onSignIn: () -> Unit) {
                         label = stringResource(R.string.intro_start),
                         onClick = onStart,
                         modifier = Modifier.fillMaxWidth(),
-                        icon = {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp),
-                                tint = androidx.compose.material3.LocalContentColor.current,
-                            )
-                        },
                     )
                     PrimaryButton(
                         label = stringResource(R.string.intro_sign_in),

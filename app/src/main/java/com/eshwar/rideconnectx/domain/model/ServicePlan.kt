@@ -128,6 +128,16 @@ data class ModelServicePlan(val intervalKm: Int, val intervalDays: Int, val task
             listOf("Brake Inspection" to 6_000, "Tyre Pressure & Tread" to 3_000, "Battery & Charger Check" to 6_000),
         )
 
+        /**
+         * The plan for the rider's saved model; [live] (the connected scooter) only when no model is saved.
+         * A rider's own model must not change with whichever scooter happens to be connected (M20).
+         */
+        fun forVehicle(vehicleId: String?, live: com.eshwar.rideconnectx.domain.ClusterFamily): ModelServicePlan {
+            val code = VehicleCatalog.byId(vehicleId)?.nameCodes?.firstOrNull() ?: return forFamily(live)
+            // profileFor reads characters 1-4 of a device name; a catalogue prefix ("CS0", "CE") is padded.
+            return forFamily(com.eshwar.rideconnectx.domain.ProtocolEngine.profileFor("S" + code.padEnd(4, '0') + "0").family)
+        }
+
         /** Scooters (also TFT petrol, and unknown names) get the Access plan, the maker's own schedule. */
         fun forFamily(family: com.eshwar.rideconnectx.domain.ClusterFamily): ModelServicePlan = when (family) {
             com.eshwar.rideconnectx.domain.ClusterFamily.MOTORCYCLE -> MOTORCYCLE

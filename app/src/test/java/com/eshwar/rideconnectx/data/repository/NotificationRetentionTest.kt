@@ -31,4 +31,16 @@ class NotificationRetentionTest {
     fun `a busy day is still capped at 500 rows`() {
         assertEquals(500, NotificationRepository.KEEP_NEWEST)
     }
+
+    @Test
+    fun `an unread service reminder survives the midnight prune, a read one and other kinds do not (M19)`() {
+        val cutoff = 1_000L
+        val old = 10L
+        val svc = com.eshwar.rideconnectx.data.local.db.NotificationKind.SERVICE
+        val msg = com.eshwar.rideconnectx.data.local.db.NotificationKind.MESSAGE
+        org.junit.Assert.assertFalse(NotificationRepository.isPrunable(svc, unread = true, createdAt = old, cutoff = cutoff))
+        org.junit.Assert.assertTrue(NotificationRepository.isPrunable(svc, unread = false, createdAt = old, cutoff = cutoff))
+        org.junit.Assert.assertTrue(NotificationRepository.isPrunable(msg, unread = true, createdAt = old, cutoff = cutoff))
+        org.junit.Assert.assertFalse(NotificationRepository.isPrunable(msg, unread = true, createdAt = cutoff, cutoff = cutoff))
+    }
 }

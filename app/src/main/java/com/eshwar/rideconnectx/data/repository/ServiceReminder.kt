@@ -41,6 +41,7 @@ class ServiceReminder @Inject constructor(
     private val service: ServiceRepository,
     private val prefs: ServicePreferencesStore,
     private val notifications: NotificationRepository,
+    private val settings: com.eshwar.rideconnectx.data.local.AppSettingsStore,
     @ApplicationScope private val appScope: CoroutineScope,
 ) {
     private val lock = Mutex()
@@ -61,6 +62,8 @@ class ServiceReminder @Inject constructor(
     }
 
     suspend fun checkOnce() {
+        // The once-a-day job also clears yesterday's history, so rows do not sit on disk while the app is closed (M8).
+        runCatching { notifications.prune() }
         val (owner, status) = service.ownedStatus.first()
         check(owner, status, service.remindersEnabled.first())
     }
@@ -77,7 +80,7 @@ class ServiceReminder @Inject constructor(
         val title = if (status.isOverdue) "Service overdue" else "Service due soon"
         val body = listOf(
             if (status.isOverdue) "Your scooter is due for a service." else "Your next service is coming up.",
-            ServiceReminderRule.detail(status),
+            ServiceReminderRule.detail(status, settings.settings.first().distanceUnit),
         ).filter { it.isNotBlank() }.joinToString(" ")
         Log.d(TAG, "Reminder $key for $owner (inApp=$inApp phone=$phone)")
         if (inApp) {

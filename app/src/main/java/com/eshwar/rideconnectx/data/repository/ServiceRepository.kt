@@ -13,6 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
@@ -112,9 +113,8 @@ class ServiceRepository @Inject constructor(
         val ownerId = owner.currentId()
         if (taskDao.count(ownerId) > 0) return@withLock
         taskDao.insertAll(
-            // Ready plan for the connected model (Access schedule when unknown); see ModelServicePlan.
-            com.eshwar.rideconnectx.domain.model.ModelServicePlan
-                .forFamily(com.eshwar.rideconnectx.domain.ProtocolEngine.profile.family).tasks
+            // Ready plan for the saved model (Access schedule when unknown); see ModelServicePlan.
+            prefs.plan.first().tasks
                 .mapIndexed { i, (label, km) -> ServiceTaskEntity(ownerId = ownerId, label = label, everyKm = km, position = i) }
         )
     }

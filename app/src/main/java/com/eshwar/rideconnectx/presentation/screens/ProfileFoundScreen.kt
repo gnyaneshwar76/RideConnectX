@@ -164,13 +164,13 @@ fun ProfileFoundScreen(
 
           BottomActions {
             PrimaryButton(
-                label = if (busy) "Adding…" else "Add to this account",
+                label = if (busy) "Adding…" else "Add to account",
                 onClick = { vm.add(onAdded) },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             )
             PrimaryButton(
-                label = "Choose another account",
+                label = "Other account",
                 onClick = { vm.chooseAnother(onChooseAnother) },
                 enabled = !busy,
                 secondary = true,

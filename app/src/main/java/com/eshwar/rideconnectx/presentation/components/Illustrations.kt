@@ -95,15 +95,15 @@ private fun BoxScope.HeroFadeAndStatusChip(dark: Boolean, c: RcxColors) {
             Modifier
                 .size(8.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(c.green)
+                .background(c.muted)
         )
         Text(
-            text = "Ride Connect · Access 125 · BLE Paired",
-            style = RcxType.BodySmall.copy(fontSize = 11.sp),
+            text = "Access 125 · Bluetooth paired",
+            style = RcxType.BodySmall.copy(fontSize = 12.sp),
             color = c.text,
             modifier = Modifier.weight(1f),
         )
-        Text("LIVE", style = RcxType.Mono.copy(fontSize = 9.sp), color = c.green)
+        Text("EXAMPLE", style = RcxType.Mono.copy(fontSize = 12.sp), color = c.muted)
     }
 }
 

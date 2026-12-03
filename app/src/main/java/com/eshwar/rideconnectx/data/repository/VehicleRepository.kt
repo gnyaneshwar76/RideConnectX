@@ -103,7 +103,7 @@ class VehicleRepository @Inject constructor(
                 ),
             ).fold(
                 onSuccess = { Log.d(TAG, "Scooter synced: ${current.vehicle?.name}") },
-                onFailure = { Log.e(TAG, "Scooter sync failed", it) },
+                onFailure = { Log.e(TAG, "Scooter sync failed (${it.javaClass.simpleName})") },
             )
 
             // The picture travels with the account too, so signing in on
@@ -126,7 +126,7 @@ class VehicleRepository @Inject constructor(
                             "photo=${fields.containsKey("photoBase64")}",
                     )
                 },
-                onFailure = { Log.e(TAG, "Profile sync failed", it) },
+                onFailure = { Log.e(TAG, "Profile sync failed (${it.javaClass.simpleName})") },
             )
         }
     }
@@ -138,7 +138,7 @@ class VehicleRepository @Inject constructor(
             if (!session.syncsToCloud) return@launch
             firestore.updateProfileFields(session.uid, mapOf("photoBase64" to "")).fold(
                 onSuccess = { Log.d(TAG, "Avatar removed from cloud") },
-                onFailure = { Log.e(TAG, "Avatar removal sync failed", it) },
+                onFailure = { Log.e(TAG, "Avatar removal sync failed (${it.javaClass.simpleName})") },
             )
         }
     }
@@ -157,7 +157,7 @@ class VehicleRepository @Inject constructor(
             val encoded = photoStore.encodeForCloud() ?: return@launch
             firestore.updateProfileFields(session.uid, mapOf("photoBase64" to encoded)).fold(
                 onSuccess = { Log.d(TAG, "Avatar synced") },
-                onFailure = { Log.e(TAG, "Avatar sync failed", it) },
+                onFailure = { Log.e(TAG, "Avatar sync failed (${it.javaClass.simpleName})") },
             )
         }
     }

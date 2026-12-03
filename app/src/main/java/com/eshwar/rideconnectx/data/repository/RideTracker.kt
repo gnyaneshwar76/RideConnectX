@@ -378,6 +378,16 @@ class RideTracker @Inject constructor(
             }
         }
         appScope.launch {
+            // M15: signing out (or in) ends the ride for the account that rode it. Waiting for the 60 s grace
+            // saved it under whoever was signed in then, so a ride finished just before sign-out went to the guest.
+            var previous: String? = null
+            rides.currentOwner.collect { id ->
+                val old = previous
+                previous = id
+                if (old != null && old != id) { graceJob?.cancel(); graceJob = null; save(old) }
+            }
+        }
+        appScope.launch {
             var wasConnected = false
             ble.connectionState.collect { s ->
                 val isConnected = s is ConnectionState.Connected
@@ -443,12 +453,12 @@ class RideTracker @Inject constructor(
         updating = false
     }
 
-    private suspend fun save() {
+    private suspend fun save(forOwner: String? = null) {
         val ride = synchronized(acc) { acc.finish(OwnerScope.DRAFT) }
         if (ride == null) { drafts.clear(); return }
         // recordRide stamps the real owner (account or guest). The draft stays
         // until the ride is stored, so a failed write is retried on next start.
-        runCatching { rides.recordRide(ride) }.onSuccess { drafts.clear() }
+        runCatching { rides.recordRide(ride, forOwner) }.onSuccess { drafts.clear() }
     }
 
     private companion object {

@@ -24,6 +24,16 @@ object AppTiers {
         "com.samsung.android.dialer", "com.samsung.android.messaging",
     )
 
+    /**
+     * Dialer and in-call UI names OEMs post calls under. Not in [IMPORTANT_APPS] on purpose: a
+     * name alone proves nothing (any app can take "com.android.dialer"), so the listener also
+     * needs the system flag before it sets trustedCall. Each name needs a manifest <queries> line.
+     */
+    val TELECOM_PACKAGES = setOf(
+        "com.android.incallui", "com.android.server.telecom", "com.android.dialer",
+        "com.google.android.dialer", "com.samsung.android.dialer", "com.samsung.android.incallui",
+    )
+
     // shortcut: a fixed list of common apps; add a package here when a rider reports one missing.
     val MEDIUM_APPS = setOf(
         // Social
@@ -81,7 +91,7 @@ object AppTiers {
 
     private val OTP_WORD = Regex(
         "\\b(otp|one[ -]?time|verification|verify|passcode|password|pin|cvv|cvc|do not share|don'?t share|never share|" +
-            "(security|login|auth(entication)?|access|confirmation|reset)\\s+code|(use|your)\\s+code|code\\s+is)\\b",
+            "(security|login|auth(entication)?|access|confirmation|reset)\\s+code|(use|your)\\s+code|code\\s+is|code|log\\s?in|sign\\s?in|authenticate)\\b",
         RegexOption.IGNORE_CASE,
     )
     // 4-8 digits, or two groups of 3 ("123 456", "123-456").
@@ -92,14 +102,18 @@ object AppTiers {
      * Needs a code word AND a number, so "Please verify the plan" stays.
      * shortcut: a rider's own "my pin 1234" also loses its preview (false positive, safe side).
      */
-    fun looksLikeOtp(text: String): Boolean = OTP_WORD.containsMatchIn(text) && OTP_DIGITS.containsMatchIn(text)
+    fun looksLikeOtp(text: String): Boolean = asciiDigits(text).let { OTP_WORD.containsMatchIn(it) && OTP_DIGITS.containsMatchIn(it) }
+
+    /** Hindi, Arabic, Persian... digits to 0-9, so the patterns below see them. */
+    private fun asciiDigits(text: String): String =
+        if (text.all { it.code < 128 }) text else buildString { for (c in text) append(if (c.code < 128) c else Character.digit(c, 10).let { d -> if (d >= 0) ('0' + d) else c }) }
 
     private val BANK_STRONG = Regex(
-        "(?<![a-z])(debited|credited|a/c|acct|txn|refno|ref\\s?no|neft|imps|rtgs|balance)(?![a-z])",
+        "(?<![a-z])(debited|credited|a/c|acct|txn|refno|ref\\s?no|neft|imps|rtgs|balance|bal|withdrawn|spent|card\\s+ending|xx\\d{3,4})(?![a-z])",
         RegexOption.IGNORE_CASE,
     )
     private val BANK_UPI = Regex("(?<![a-z])upi(?![a-z])", RegexOption.IGNORE_CASE)
-    private val AMOUNT = Regex("(rs\\.?|inr|₹)\\s?\\d", RegexOption.IGNORE_CASE)
+    private val AMOUNT = Regex("(rs\\.?|inr|₹|rupees?)\\s*\\d", RegexOption.IGNORE_CASE)
 
     /**
      * Bank / UPI / transaction text. Rule: an amount (Rs, INR, rupee sign + digit) with one
@@ -108,10 +122,12 @@ object AppTiers {
      * "pay Rs 500 a/c" loses its preview (false positive); a bank text with no amount and one
      * bank word slips through (false negative). Both chosen to keep ordinary chat.
      */
-    fun looksLikeBankText(text: String): Boolean {
+    fun looksLikeBankText(raw: String): Boolean {
+        val text = asciiDigits(raw)
         val strong = BANK_STRONG.findAll(text).map { it.value.lowercase().replace(Regex("\\s"), "") }.toSet()
         val upi = BANK_UPI.containsMatchIn(text)
-        return (strong.isNotEmpty() && AMOUNT.containsMatchIn(text)) || strong.size + (if (upi) 1 else 0) >= 2
+        val amount = AMOUNT.containsMatchIn(text)
+        return (amount && (strong.isNotEmpty() || upi)) || strong.size + (if (upi) 1 else 0) >= 2
     }
 
     /** One-time codes and bank texts: shown and stored as the sender name only ([messageView]). */
@@ -128,12 +144,21 @@ object AppTiers {
      * name (cluster and history) with [SENSITIVE_LABEL]. A sender name that itself looks
      * like a code or bank text is blanked too. Normal messages keep the [preview].
      */
-    fun messageView(who: String, body: String, nameOnly: Boolean = false): MessageView =
-        if (nameOnly || isSensitive("$who $body")) {
+    fun messageView(who: String, body: String, nameOnly: Boolean = false, fromSms: Boolean = false): MessageView =
+        if (nameOnly || SHORT_CODE.matches(who) || (fromSms && smsNumbers(body)) || isSensitive("$who $body")) {
             MessageView(if (isSensitive(who)) "" else who, "", SENSITIVE_LABEL)
         } else {
             MessageView(who, body, preview(body))
         }
+
+    /** Bank and service SMS sender ids ("VM-HDFCBK", "AX-SBIBNK"): everything they send is name-only. */
+    private val SHORT_CODE = Regex("[A-Za-z]{2}-[A-Za-z0-9]{3,8}")
+
+    /** From an SMS app, an amount or a run of 4+ digits is treated as a code or bank text. */
+    private fun smsNumbers(body: String): Boolean = asciiDigits(body).let { AMOUNT.containsMatchIn(it) || MONEY.containsMatchIn(it) || Regex("\\d{4,}").containsMatchIn(it) }
+
+    /** Any currency symbol or code next to a number ("$12", "EUR 5", "500 INR"); SMS only. */
+    private val MONEY = Regex("([\$₹€£¥]\\s*\\d|\\b(rs|inr|usd|eur|gbp|aed)\\.?\\s*\\d|\\d\\s*(rs|inr|usd|eur|gbp|aed|rupees?)\\b)", RegexOption.IGNORE_CASE)
 
     /** Longest sender name kept in history. */
     const val SENDER_CHARS = 40

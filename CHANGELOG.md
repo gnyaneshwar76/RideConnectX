@@ -2,6 +2,16 @@
 
 All notable changes to RideConnectX. Format: Keep a Changelog. Versions follow the release tag.
 
+## 1.0.10-tester (versionCode 13)
+
+- Fixed: link dying silently, calls from some dialers ignored, SOS sheet lost on rotation, Disconnect being undone.
+- Bank and code texts keep only the sender name. Four unused permissions removed.
+- Kept rides come back after signing in again. Safer Delete local data and sign-out.
+- Home: four equal tiles. Settings: separate cards. Buttons side by side. "Extra alerts".
+- Custom reminder distance. Consent before an alert app is switched on.
+- Sign out all other phones (needs the new Firestore rules to be published).
+- Large-font and landscape layout fixes.
+
 ## [1.0.9-tester] - 2026-11-27 (testers only)
 
 ### Changed

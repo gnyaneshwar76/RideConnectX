@@ -160,4 +160,21 @@ class ServicePlanTest {
         // Unknown is not the same as due.
         assertFalse(task(null).isOverdue)
     }
+
+    // ── ModelServicePlan.forVehicle (M20) ─────────────────────────
+
+    @Test
+    fun `the plan follows the saved model, not the connected scooter`() {
+        val access = com.eshwar.rideconnectx.domain.ClusterFamily.ACCESS_LCD
+        val motorcycle = com.eshwar.rideconnectx.domain.ClusterFamily.MOTORCYCLE
+        // saved V-Strom, but the Access profile is live: still the motorcycle plan
+        assertEquals(6_000, ModelServicePlan.forVehicle("vstrom_sx_250", access).intervalKm)
+        // saved Access 125, a V-Strom connected: still the scooter plan
+        assertEquals(3_000, ModelServicePlan.forVehicle("access_125", motorcycle).intervalKm)
+        // electric saved model
+        assertEquals(ModelServicePlan.forFamily(com.eshwar.rideconnectx.domain.ClusterFamily.ELECTRIC), ModelServicePlan.forVehicle("e_access", access))
+        // nothing saved: the connected scooter decides
+        assertEquals(6_000, ModelServicePlan.forVehicle(null, motorcycle).intervalKm)
+        assertEquals(3_000, ModelServicePlan.forVehicle("unknown_id", access).intervalKm)
+    }
 }

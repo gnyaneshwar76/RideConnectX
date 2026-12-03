@@ -21,12 +21,12 @@ import javax.inject.Singleton
  * Schema:
  *   users/{uid}
  *     profile      { name, email, photoUrl, loginMethod, createdAt, lastLoginAt }
- *     settings     { theme, units, voiceGuidance, autoConnect }
- *     scooter      { vehicleId, colorId, lastDeviceAddress, lastConnectedAt }
- *     preferences  { mapType, avoidTolls, avoidHighways, notifications }
- *   users/{uid}/favorites/{placeId}
+ *     settings     { theme, units, voiceGuidance, autoConnect }   (old accounts only; no longer written)
+ *     scooter      { vehicleId, vehicleName, colorId, colorName, lastReadings }
+ *     preferences  { mapType, avoidTolls, avoidHighways, notifications }   (old accounts only; no longer written)
+ *   users/{uid}/favorites/{placeId}   (not used; rules refuse new ones)
  *   users/{uid}/rides/{r0..r9}   (kept GPS rides, max 10)
- *   users/{uid}/logins/{auto}    (recent sign-ins, newest 10 kept)
+ *   users/{uid}/logins/{l0..l9}  (recent sign-ins: fixed slots, the oldest is overwritten)
  *
  * Profile fields live in maps on the user document rather than sub-documents so
  * a single read restores the whole account. Favorites and rides grow unbounded,
@@ -55,6 +55,14 @@ class FirestoreUserDataSource @Inject constructor(
         current = runCatching { com.eshwar.rideconnectx.core.di.FirebaseModule.newFirestore() }.getOrNull()
     }
 
+    /**
+     * Waits (at most [waitMs]) until every queued write has reached the server, so that
+     * [clearLocalCache] does not throw away an edit made just before sign-out (M14).
+     * True when confirmed; false offline or on timeout (those edits are lost with the cache).
+     */
+    suspend fun flushPendingWrites(waitMs: Long = 3_000L): Boolean =
+        runCatching { current?.waitForPendingWrites()?.awaitBounded(waitMs) }.isSuccess
+
     private companion object {
         // Writes wait at most 8 s (see awaitBounded): Firestore queues them offline.
         const val USERS = "users"
@@ -67,6 +75,7 @@ class FirestoreUserDataSource @Inject constructor(
         const val SCOOTER = "scooter"
         const val PREFERENCES = "preferences"
         val RIDE_SLOTS = (0 until 10).map { "r$it" }
+        val LOGIN_SLOTS = LoginSlots.ALL
     }
 
     private fun userDoc(uid: String) = db.collection(USERS).document(uid)
@@ -87,19 +96,8 @@ class FirestoreUserDataSource @Inject constructor(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "lastLoginAt" to FieldValue.serverTimestamp(),
                 ),
-                SETTINGS to mapOf(
-                    "theme" to "system",
-                    "units" to "metric",
-                    "voiceGuidance" to true,
-                    "autoConnect" to true,
-                ),
+                // No invented settings or preferences any more: nothing read them (L5).
                 SCOOTER to emptyMap<String, Any>(),
-                PREFERENCES to mapOf(
-                    "mapType" to "normal",
-                    "avoidTolls" to false,
-                    "avoidHighways" to false,
-                    "notifications" to true,
-                ),
             )
         ).awaitBounded()
     }
@@ -168,10 +166,23 @@ class FirestoreUserDataSource @Inject constructor(
             .mapNotNull { d -> d.getLong("startedAt")?.let { d.id to it } }.toMap()
     }
 
+    override suspend fun fetchRides(uid: String): Result<Map<String, Map<String, Any?>>> = runCatching {
+        userDoc(uid).collection(RIDES)
+            .whereIn(com.google.firebase.firestore.FieldPath.documentId(), RIDE_SLOTS)
+            .get().awaitBounded().documents.associate { it.id to (it.data ?: emptyMap()) }
+    }
+
     override suspend fun createRideInSlot(uid: String, slot: String, ride: Map<String, Any>): Result<Unit> =
         runCatching {
             require(slot in RIDE_SLOTS)
             userDoc(uid).collection(RIDES).document(slot).set(ride).awaitBounded()
+            Unit
+        }.recoverCatching { e ->
+            // Rules refusal (or a slot already taken): told apart from a dropped connection so the sync can go on (M13).
+            val code = (e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code
+            throw if (code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                code == com.google.firebase.firestore.FirebaseFirestoreException.Code.INVALID_ARGUMENT
+            ) com.eshwar.rideconnectx.data.repository.CloudRefusedException(e) else e
         }
 
     override suspend fun deleteRideSlot(uid: String, slot: String): Result<Unit> = runCatching {
@@ -180,15 +191,16 @@ class FirestoreUserDataSource @Inject constructor(
     }
 
     /**
-     * One sign-in record ([LoginHistory.record] plus the server time), then the
-     * oldest beyond [LoginHistory.KEEP] are deleted. Offline the write stays
-     * queued and the pruning waits for the next sign-in.
+     * One sign-in record ([LoginHistory.record] plus the server time) written into one of
+     * the fixed slots l0..l9: a free one, else the oldest is overwritten (the rules accept
+     * no other id, so the account can never hold more than 10). Records from old versions
+     * (auto ids) are deleted. Needs the network: nothing is queued.
      */
     suspend fun recordLogin(uid: String, record: Map<String, String>): Result<Unit> = runCatching {
         val logins = userDoc(uid).collection(LOGINS)
-        logins.add(record + ("time" to FieldValue.serverTimestamp())).awaitBounded()
         val ids = logins.orderBy("time", Query.Direction.DESCENDING).get().awaitBounded().documents.map { it.id }
-        LoginHistory.overflow(ids).forEach { logins.document(it).delete().awaitBounded() }
+        logins.document(LoginSlots.pick(ids)).set(record + ("time" to FieldValue.serverTimestamp())).awaitBounded()
+        ids.filter { it !in LOGIN_SLOTS }.forEach { logins.document(it).delete().awaitBounded() }
     }
 
     suspend fun fetchLogins(uid: String): Result<List<LoginEntry>> = runCatching {
@@ -205,6 +217,19 @@ class FirestoreUserDataSource @Inject constructor(
             }
     }
 
+    /** "Sign out all other phones": phones that signed in before [authTime] (seconds) are refused by the rules. */
+    suspend fun setNotBefore(uid: String, authTime: Long): Result<Unit> = runCatching {
+        sessionDoc(uid).set(mapOf("notBefore" to authTime)).awaitBounded()
+        Unit
+    }
+
+    /** Null when no phone was ever signed out, or it cannot be read now. Server only: a cached value could be old. */
+    suspend fun fetchNotBefore(uid: String): Long? = runCatching {
+        sessionDoc(uid).get(com.google.firebase.firestore.Source.SERVER).awaitBounded().getLong("notBefore")
+    }.getOrNull()
+
+    private fun sessionDoc(uid: String) = userDoc(uid).collection("meta").document("session")
+
     /**
      * Deletes the account's cloud data. Firestore does not cascade: deleting
      * users/{uid} alone left favorites and rides behind, orphaned but still
@@ -217,7 +242,20 @@ class FirestoreUserDataSource @Inject constructor(
                 db.batch().apply { chunk.forEach { delete(it.reference) } }.commit().awaitBounded()
             }
         }
+        // Allowed to fail: rules published before this document existed refuse it.
+        runCatching { sessionDoc(uid).delete().awaitBounded() }
         userDoc(uid).delete().awaitBounded()
+    }
+}
+
+/** Which of the fixed login slots the next sign-in record goes into. */
+internal object LoginSlots {
+    val ALL = (0 until 10).map { "l$it" }
+
+    /** [idsNewestFirst] = the existing record ids. A free slot if there is one, else the oldest slot used. */
+    fun pick(idsNewestFirst: List<String>): String {
+        val used = idsNewestFirst.filter { it in ALL }
+        return ALL.firstOrNull { it !in used } ?: used.last()
     }
 }
 

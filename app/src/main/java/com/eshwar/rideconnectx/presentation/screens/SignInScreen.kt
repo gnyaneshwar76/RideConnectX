@@ -1,5 +1,6 @@
 package com.eshwar.rideconnectx.presentation.screens
 
+import androidx.compose.foundation.layout.FlowRow
 import com.eshwar.rideconnectx.presentation.components.safeDrawingCentred
 import com.eshwar.rideconnectx.presentation.components.contentWidth
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -37,6 +38,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -285,30 +289,31 @@ private fun LegalFooter(onTerms: () -> Unit, onPrivacy: () -> Unit) {
     val c = Rcx.colors
     val link = SpanStyle(color = c.blue, fontWeight = FontWeight.SemiBold)
 
-    Row(
+    // Wraps instead of squeezing a link into a one-letter column at large fonts.
+    FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = buildAnnotatedString {
                 append(stringResource(R.string.signin_legal_prefix))
                 withStyle(link) { append(stringResource(R.string.common_terms)) }
             },
-            style = RcxType.BodySmall.copy(fontSize = 10.5.sp),
-            color = c.muted.copy(alpha = 0.7f),
+            style = RcxType.BodySmall.copy(fontSize = 12.sp),
+            color = c.muted,
             textAlign = TextAlign.Center,
             modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onTerms).defaultMinSize(minHeight = 48.dp).wrapContentHeight(Alignment.CenterVertically),
         )
         Text(
             text = stringResource(R.string.signin_legal_and),
-            style = RcxType.BodySmall.copy(fontSize = 10.5.sp),
-            color = c.muted.copy(alpha = 0.7f),
+            style = RcxType.BodySmall.copy(fontSize = 12.sp),
+            color = c.muted,
         )
         Text(
             text = buildAnnotatedString { withStyle(link) { append(stringResource(R.string.common_privacy_policy)) } },
-            style = RcxType.BodySmall.copy(fontSize = 10.5.sp),
-            color = c.muted.copy(alpha = 0.7f),
+            style = RcxType.BodySmall.copy(fontSize = 12.sp),
+            color = c.muted,
             modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onPrivacy).defaultMinSize(minHeight = 48.dp).wrapContentHeight(Alignment.CenterVertically),
         )
     }
@@ -328,7 +333,10 @@ private fun EmailFields(state: SignInUiState, vm: AuthViewModel) {
         cursorColor = c.blue,
         focusedBorderColor = c.blue.copy(alpha = 0.38f),
         unfocusedBorderColor = c.border,
+        focusedLabelColor = c.blue,
+        unfocusedLabelColor = c.muted,
     )
+    var showPassword by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (state.askLinkEmail) {
@@ -337,7 +345,7 @@ private fun EmailFields(state: SignInUiState, vm: AuthViewModel) {
                 value = state.email,
                 onValueChange = vm::onEmailChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.signin_field_email), style = RcxType.Body, color = c.muted.copy(alpha = 0.6f)) },
+                label = { Text(stringResource(R.string.signin_field_email)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 textStyle = RcxType.Body.copy(fontSize = 15.sp),
@@ -351,7 +359,7 @@ private fun EmailFields(state: SignInUiState, vm: AuthViewModel) {
                 value = state.displayName,
                 onValueChange = vm::onDisplayNameChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.signin_field_name), style = RcxType.Body, color = c.muted.copy(alpha = 0.6f)) },
+                label = { Text(stringResource(R.string.signin_field_name)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 textStyle = RcxType.Body.copy(fontSize = 15.sp),
@@ -363,7 +371,7 @@ private fun EmailFields(state: SignInUiState, vm: AuthViewModel) {
             value = state.email,
             onValueChange = vm::onEmailChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.signin_field_email), style = RcxType.Body, color = c.muted.copy(alpha = 0.6f)) },
+            label = { Text(stringResource(R.string.signin_field_email)) },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             textStyle = RcxType.Body.copy(fontSize = 15.sp),
@@ -375,12 +383,21 @@ private fun EmailFields(state: SignInUiState, vm: AuthViewModel) {
             value = state.password,
             onValueChange = vm::onPasswordChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.signin_field_password), style = RcxType.Body, color = c.muted.copy(alpha = 0.6f)) },
+            label = { Text(stringResource(R.string.signin_field_password)) },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             textStyle = RcxType.Body.copy(fontSize = 15.sp),
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            trailingIcon = {
+                androidx.compose.material3.IconButton(onClick = { showPassword = !showPassword }) {
+                    androidx.compose.material3.Icon(
+                        if (showPassword) androidx.compose.material.icons.Icons.Filled.VisibilityOff else androidx.compose.material.icons.Icons.Filled.Visibility,
+                        contentDescription = stringResource(if (showPassword) R.string.signin_hide_password else R.string.signin_show_password),
+                        tint = c.muted,
+                    )
+                }
+            },
             colors = fieldColors,
         )
 
@@ -393,10 +410,10 @@ private fun EmailFields(state: SignInUiState, vm: AuthViewModel) {
             )
         }
 
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 if (state.isNewAccount) stringResource(R.string.signin_have_account)

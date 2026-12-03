@@ -123,6 +123,10 @@ class VehicleViewModel @Inject constructor(
     val motorcycles: List<Vehicle> get() = VehicleCatalog.motorcycles
 
     init {
+        // N197: browse the type of the saved model, not always Scooters.
+        viewModelScope.launch {
+            repo.selection.first().vehicle?.let { v -> _ui.update { it.copy(category = v.category) } }
+        }
         // Pre-fill from the account so a returning rider re-confirms rather
         // than retypes. Terms were accepted at sign-in, but this screen asks
         // again against the specific vehicle, so it starts unticked.
@@ -269,8 +273,12 @@ class VehicleViewModel @Inject constructor(
     }
 
     /** Picking a type moves straight on to the models for that type. */
-    fun selectCategory(c: VehicleCategory) = _ui.update {
-        it.copy(category = c, picker = VehiclePicker.Model, query = "")
+    fun selectCategory(c: VehicleCategory) {
+        _ui.update { it.copy(category = c, picker = VehiclePicker.Model, query = "") }
+        // N197: a saved model of the other type no longer fits; clear it (and its paint) so type and model never disagree.
+        viewModelScope.launch {
+            if (repo.selection.first().vehicle?.category.let { it != null && it != c }) prefs.clearVehicle()
+        }
     }
 
     /**

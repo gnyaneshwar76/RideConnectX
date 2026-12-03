@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,7 +39,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import com.eshwar.rideconnectx.presentation.components.CappedFontScale
 import com.eshwar.rideconnectx.R
 import com.eshwar.rideconnectx.domain.model.DistanceUnit
 import com.eshwar.rideconnectx.domain.model.ServiceStatus
@@ -91,6 +96,8 @@ private fun HomeTile(
     description: String,
     modifier: Modifier,
     onClick: (() -> Unit)? = null,
+    /** Small extra at the top right, level with the label (the fuel bars). */
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val src = remember { MutableInteractionSource() }
@@ -99,17 +106,27 @@ private fun HomeTile(
     val squash = if (onClick != null) Modifier.pressSquash(src) else Modifier
     val tapped = if (onClick != null) Modifier.clickable(src, LocalIndication.current, role = Role.Button, onClick = onClick) else Modifier
     RcxSurface(modifier.then(squash).semantics(mergeDescendants = true) { contentDescription = description }) {
-        Column(Modifier.fillMaxSize().then(tapped).padding(16.dp)) {
-            Text(label, style = RcxType.MonoTiny.copy(fontSize = 12.sp), color = Rcx.colors.muted)
-            Spacer(Modifier.height(8.dp))
-            content()
+        // Text in a tile grows with the font setting but stops at 1.15x, so a six-digit
+        // odometer and the fuel bars still fit the half-width tile at 1.3 and 2.0 (H11).
+        CappedFontScale(1.15f) {
+            Column(Modifier.fillMaxSize().then(tapped).padding(16.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        label, style = RcxType.MonoTiny.copy(fontSize = 12.sp), color = Rcx.colors.muted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    trailing?.invoke()
+                }
+                Spacer(Modifier.height(8.dp))
+                content()
+            }
         }
     }
 }
 
 @Composable
-private fun BigValue(text: String, color: Color) =
-    Text(text, style = RcxType.Wordmark.copy(fontSize = 28.sp), color = color)
+private fun BigValue(text: String, color: Color, size: TextUnit = 24.sp) =
+    Text(text, style = RcxType.Wordmark.copy(fontSize = size), color = color, maxLines = 1, softWrap = false)
 
 /** Odometer, Fuel, Trip A, Trip B: a 2x2 grid that grows with the font size. */
 @Composable
@@ -129,7 +146,7 @@ fun HomeReadings(
             val odo = odometerKm?.let { "%d".format(unit.fromKm(it)) }
             HomeTile(odoLabel, "$odoLabel, ${odo?.let { "$it ${unit.short}" } ?: none}", tile.weight(1f)) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    RollingText(odo ?: none, style = RcxType.Wordmark.copy(fontSize = 28.sp), color = c.blue)
+                    RollingText(odo ?: none, style = RcxType.Wordmark.copy(fontSize = 22.sp), color = c.blue)
                     Text(" ${unit.short}", style = RcxType.Mono.copy(fontSize = 12.sp), color = c.muted)
                 }
             }
@@ -149,7 +166,7 @@ private fun TripTile(label: String, km: Float?, unit: DistanceUnit, modifier: Mo
     val trip = km?.let { "%.1f".format(unit.fromKm(it)) }
     HomeTile(label, "$label, ${trip?.let { "$it ${unit.short}" } ?: none}", modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
-            RollingText(trip ?: none, style = RcxType.Wordmark.copy(fontSize = 28.sp), color = c.cyan)
+            RollingText(trip ?: none, style = RcxType.Wordmark.copy(fontSize = 24.sp), color = c.cyan)
             Text(" ${unit.short}", style = RcxType.Mono.copy(fontSize = 12.sp), color = c.muted)
         }
     }
@@ -167,26 +184,24 @@ private fun FuelTile(segments: Int?, modifier: Modifier) {
         low -> stringResource(R.string.dash_fuel_reserve)
         else -> "$filled/$total"
     }
-    HomeTile(label, "$label, $state", modifier) {
-        BigValue(state, if (low) c.red else c.amber)
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(total) { i ->
-                val on = filled != null && i < filled
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(14.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (!on) c.muted.copy(alpha = 0.13f) else if (low) c.red else c.amber)
-                )
+    HomeTile(
+        label, "$label, $state", modifier,
+        // Five small bars, top right. The words RESERVE / 3/5 below say the same for a screen reader.
+        trailing = {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(total) { i ->
+                    val on = filled != null && i < filled
+                    Box(
+                        Modifier
+                            .size(width = 7.dp, height = 14.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (!on) c.muted.copy(alpha = 0.13f) else if (low) c.red else c.amber)
+                    )
+                }
             }
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.dash_fuel_empty), style = RcxType.MonoTiny.copy(fontSize = 11.sp), color = c.muted)
-            Text(stringResource(R.string.dash_fuel_full), style = RcxType.MonoTiny.copy(fontSize = 11.sp), color = c.muted)
-        }
+        },
+    ) {
+        BigValue(state, if (low) c.red else c.amber, if (low) 18.sp else 24.sp)
     }
 }
 
@@ -277,12 +292,19 @@ private fun VehicleCardBack(
 ) {
     val c = Rcx.colors
     val shape = RoundedCornerShape(22.dp)
-    Column(
+    androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .clip(shape)
             .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(vehicle.accent.copy(alpha = 0.16f), c.card)))
-            .border(1.dp, vehicle.accent.copy(alpha = 0.16f), shape)
+            .border(1.dp, vehicle.accent.copy(alpha = 0.16f), shape),
+    ) {
+    // Spread over the card; at a big font the rows scroll instead of being squeezed (B13).
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = maxHeight)
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.SpaceEvenly,
     ) {
@@ -295,10 +317,15 @@ private fun VehicleCardBack(
             "Trip A" to (state.tripAKm?.let { "%.1f %s".format(unit.fromKm(it), unit.short) } ?: "—"),
         ).forEach { (label, value) ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = RcxType.BodySmall.copy(fontSize = 12.sp), color = c.muted, modifier = Modifier.weight(1f))
-                Text(value, style = RcxType.Label.copy(fontSize = 14.sp), color = c.text)
+                Text(label, style = RcxType.BodySmall.copy(fontSize = 12.sp), color = c.muted)
+                Text(
+                    value, style = RcxType.Label.copy(fontSize = 14.sp), color = c.text,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                )
             }
         }
         Text("Tap to turn back", style = RcxType.BodySmall.copy(fontSize = 12.sp), color = c.muted)
+    }
     }
 }

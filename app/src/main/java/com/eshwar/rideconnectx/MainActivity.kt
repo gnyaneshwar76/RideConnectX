@@ -1,5 +1,6 @@
 package com.eshwar.rideconnectx
 
+import com.eshwar.rideconnectx.core.di.AuthEntryPoint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -77,6 +78,11 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         bleRepository.onAppOpened()
+        // "Sign out all other phones" from another phone takes effect on the next open.
+        lifecycleScope.launch {
+            EntryPointAccessors.fromApplication(applicationContext, AuthEntryPoint::class.java)
+                .authRepository().signOutIfRevoked()
+        }
     }
 
     override fun onResume() {

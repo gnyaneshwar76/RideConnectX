@@ -3,6 +3,8 @@ package com.eshwar.rideconnectx.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eshwar.rideconnectx.core.di.ApplicationScope
+import androidx.room.withTransaction
+import com.eshwar.rideconnectx.data.local.OwnerScope
 import com.eshwar.rideconnectx.data.local.ServicePreferencesStore
 import com.eshwar.rideconnectx.data.local.SessionDataStore
 import com.eshwar.rideconnectx.data.local.UserPreferencesStore
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,6 +48,7 @@ class ProfileViewModel @Inject constructor(
     private val database: RideDatabase,
     private val rideLog: com.eshwar.rideconnectx.data.nav.RideLog,
     private val vehicleRepository: VehicleRepository,
+    private val rideRepository: com.eshwar.rideconnectx.data.repository.RideRepository,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
@@ -71,6 +75,19 @@ class ProfileViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { _recentSignIns.value = auth.recentSignIns() }
+    }
+
+    /** [onResult] gets the sentence to show, success or not. */
+    fun signOutOtherPhones(activity: android.app.Activity, password: String?, onResult: (String) -> Unit) {
+        appScope.launch {
+            val result = auth.signOutOtherPhones(activity, password)
+            val text = when (val e = (result as? com.eshwar.rideconnectx.domain.model.AuthResult.Failure)?.error) {
+                null -> "Done. Other phones are signed out of your account."
+                is com.eshwar.rideconnectx.domain.model.AuthError.Cancelled -> "Cancelled."
+                else -> e.message
+            }
+            withContext(Dispatchers.Main) { onResult(text) }
+        }
     }
 
     val connectionState: StateFlow<ConnectionState> = bleRepository.connectionState
@@ -210,25 +227,39 @@ class ProfileViewModel @Inject constructor(
     }
 
     /**
-     * Deletes everything cached on this device: rides, notifications, service
-     * records, emergency contacts and the paired-vehicle session.
+     * Deletes what this phone holds for the CURRENT owner only (M17): rides, notifications, service
+     * records and emergency contacts, plus the paired-vehicle session, ride log and photo. Other
+     * accounts' rows on this phone are not touched (clearAllTables used to wipe them all).
      *
-     * The account itself is untouched — signing in again restores the profile
-     * from the cloud copy. The screen says so before this runs.
+     * A signed-in rider is then signed out, so the profile is not left half empty; signing in again
+     * brings back the profile and the kept rides (up to 10) from the cloud. Contacts and service
+     * records exist only on the phone and are gone for good - the screen says so before this runs.
+     * Runs on the app scope: leaving the screen must not stop it half way.
      */
     fun deleteLocalData(onDone: () -> Unit) {
         appScope.launch {
+            val signedIn = prefs.session.first().let { it.uid.isNotBlank() && !it.isGuest }
+            val ownerId = prefs.session.first().uid.ifBlank { OwnerScope.GUEST }
             bleRepository.disconnect()
-            database.clearAllTables()
+            // Signing out first uploads the last readings to this account; its rows are deleted by id below.
+            if (signedIn) auth.signOut(false)
+            database.withTransaction {
+                database.rideDao().clear(ownerId)
+                database.notificationDao().clear(ownerId)
+                database.serviceRecordDao().clear(ownerId)
+                database.serviceTaskDao().clear(ownerId)
+                database.emergencyContactDao().clear(ownerId)
+            }
+            // The cloud rides come back on the next sign-in (once per account per app run).
+            rideRepository.forgetRestore()
             session.clearSession()
             session.clearTelemetry()
-            // The odometer cache is not in Room, so clearAllTables misses it —
-            // and it is the one value that survives as a floor on new records.
+            // The odometer cache is not in Room, and it is the one value that survives as a floor on new records.
             servicePrefs.clearOdometer()
             // L4: ride log file, avatar and profile prefs (name, city, vehicle).
             rideLog.clear()
             photoStore.clear()
-            prefs.clearProfile()
+            if (!signedIn) prefs.clearProfile()
             withContext(Dispatchers.Main) { onDone() }
         }
     }

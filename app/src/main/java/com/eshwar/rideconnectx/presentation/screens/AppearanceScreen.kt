@@ -1,5 +1,6 @@
 package com.eshwar.rideconnectx.presentation.screens
 
+import com.eshwar.rideconnectx.presentation.components.CappedFontScale
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
@@ -124,7 +125,7 @@ fun AppearanceScreen(
                             .fillMaxHeight()
                             .verticalScroll(rememberScrollState())
                             .padding(start = 24.dp, end = 12.dp, bottom = 16.dp),
-                    ) { AppearancePreviewCard(vm, unit) }
+                    ) { CappedFontScale(1.3f) { AppearancePreviewCard(vm, unit) } }
                     AppearanceOptions(vm, listState, Modifier.weight(0.55f).fillMaxHeight(), 12.dp, 24.dp)
                 }
             } else {
@@ -134,7 +135,7 @@ fun AppearanceScreen(
                         .heightIn(max = 300.dp)
                         .verticalScroll(rememberScrollState())
                         .padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
-                ) { AppearancePreviewCard(vm, unit) }
+                ) { CappedFontScale(1.3f) { AppearancePreviewCard(vm, unit) } }
                 AppearanceOptions(vm, listState, Modifier.weight(1f).fillMaxWidth(), 24.dp, 24.dp)
             }
         }
@@ -212,7 +213,7 @@ private fun AppearanceOptions(
         }
 
         item {
-            SettingsGroup(stringResource(R.string.appearance_advanced), Icons.Filled.Tune) {
+            SettingsGroup(stringResource(R.string.appearance_advanced), Icons.Filled.Tune, rowGap = 12.dp) {
                 SettingsLinkRow(
                     title = stringResource(R.string.appearance_advanced_title),
                     subtitle = stringResource(R.string.appearance_advanced_sub),
@@ -321,14 +322,16 @@ private fun GlassIntensityRow(value: Float, onPreview: (Float) -> Unit, onChange
                 color = c.muted,
             )
         }
+        val sliderLabel = stringResource(R.string.appearance_glass_intensity)
         Slider(
+            modifier = Modifier.semantics { contentDescription = sliderLabel },
             value = local,
             onValueChange = { local = it; onPreview(it) },
             onValueChangeFinished = { onChange(local) },
             colors = SliderDefaults.colors(
-                thumbColor = Color.White,
+                thumbColor = c.blue,
                 activeTrackColor = c.blue,
-                inactiveTrackColor = c.muted.copy(alpha = 0.4f),
+                inactiveTrackColor = c.muted.copy(alpha = 0.75f),
             ),
         )
     }
@@ -370,7 +373,7 @@ private fun AppearancePreviewCard(vm: AppearanceViewModel, unit: DistanceUnit) {
             PreviewTile(stringResource(R.string.dash_trip_b), "%.1f %s".format(unit.fromKm(48.0f), unit.short), Modifier.weight(1f))
         }
         // The rider's colour and button style, exactly as every main button draws it.
-        PrimaryButton(stringResource(R.string.appearance_preview_button), onClick = {}, modifier = Modifier.fillMaxWidth())
+        PrimaryButton(stringResource(R.string.appearance_preview_button), onClick = {}, enabled = false, inert = true, modifier = Modifier.fillMaxWidth())
     }
 }
 

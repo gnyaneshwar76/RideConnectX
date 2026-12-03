@@ -102,22 +102,14 @@ fun NotificationsScreen(
     val items by vm.notifications.collectAsStateWithLifecycle()
     val sections by vm.sections.collectAsStateWithLifecycle()
     val unread by vm.unreadCount.collectAsStateWithLifecycle()
-    var confirmClear by remember { mutableStateOf(false) }
+    var confirmClear by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (confirmClear) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.notifs_clear_title)) },
-            text = { Text(stringResource(R.string.notifs_clear_body)) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { vm.clearAll(); confirmClear = false }) {
-                    Text(stringResource(R.string.notifs_clear_confirm))
-                }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmClear = false }) {
-                    Text(stringResource(R.string.notifs_cancel))
-                }
-            },
+        com.eshwar.rideconnectx.presentation.screens.ConfirmSheet(
+            title = stringResource(R.string.notifs_clear_title),
+            body = stringResource(R.string.notifs_clear_body),
+            confirmLabel = stringResource(R.string.notifs_clear_confirm),
+            onDismiss = { confirmClear = false },
+            onConfirm = { vm.clearAll(); confirmClear = false },
         )
     }
 
@@ -262,12 +254,12 @@ private fun NotificationRow(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 kindLabel(notification)?.let {
-                    Text(it, style = RcxType.MonoTiny.copy(fontSize = 10.sp), color = accent)
+                    Text(it, style = RcxType.MonoTiny.copy(fontSize = 12.sp), color = accent)
                 }
                 if (group.count > 1) {
                     Text(
                         "x${group.count}",
-                        style = RcxType.MonoTiny.copy(fontSize = 10.sp),
+                        style = RcxType.MonoTiny.copy(fontSize = 12.sp),
                         color = c.muted,
                         modifier = Modifier.clip(CircleShape).background(c.border).padding(horizontal = 6.dp, vertical = 1.dp)
                             // TalkBack said "x 3"; spoken as "3 times".
@@ -289,7 +281,7 @@ private fun NotificationRow(
             Spacer(Modifier.height(4.dp))
             Text(
                 clockTime(notification.createdAt),
-                style = RcxType.MonoTiny.copy(fontSize = 10.sp),
+                style = RcxType.MonoTiny.copy(fontSize = 12.sp),
                 // Muted nudged until 4.5:1 on the card (plain muted is 4.48 in dark).
                 color = Color(readableOn(c.muted.toArgb().toLong() and 0xFFFFFFFFL, c.card.toArgb().toLong() and 0xFFFFFFFFL)),
             )

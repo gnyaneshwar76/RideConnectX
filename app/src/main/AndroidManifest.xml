@@ -43,27 +43,6 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
     <!--
-      Contacts and photos, asked for with Android's own dialog.
-
-      These were removed for a while, on the reasoning that the system pickers
-      hand back only the item the rider taps and so need no permission. That is
-      true, but the rider's decision is that the app should ask the same way it
-      asks for Bluetooth — the familiar system dialog, with Android 14's
-      "Allow all / Select photos" choice — rather than an in-app explanation
-      followed by a picker appearing on its own. Declared, requested at the
-      point of use, and shown on the permission screen like every other one.
-
-      READ_MEDIA_VISUAL_USER_SELECTED is what turns the photo dialog into the
-      three-way choice; without it Android 14+ offers only all-or-nothing.
-    -->
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
-
-    <!--
       Deliberately NOT declared: READ_SMS, READ_CALL_LOG and CALL_PHONE. The
       official app takes all three. RideConnectX lights the message and
       missed-call lamps from notification access instead — the same information
@@ -78,6 +57,11 @@
         <package android:name="com.google.android.dialer" />
         <package android:name="com.google.android.apps.messaging" />
         <package android:name="com.samsung.android.dialer" />
+        <!-- Call notifications: the listener checks these are real system packages (isSystemPackage). -->
+        <package android:name="com.android.incallui" />
+        <package android:name="com.android.server.telecom" />
+        <package android:name="com.android.dialer" />
+        <package android:name="com.samsung.android.incallui" />
         <package android:name="com.samsung.android.messaging" />
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />

@@ -121,7 +121,7 @@ fun GuestProfileScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         stringResource(R.string.guest_name_label),
-                        style = RcxType.Mono.copy(fontSize = 11.sp),
+                        style = RcxType.Mono.copy(fontSize = 12.sp),
                         color = c.muted,
                     )
                     OutlinedTextField(
@@ -166,7 +166,7 @@ fun GuestProfileScreen(
                         error != null -> Text(error, style = RcxType.BodySmall.copy(fontSize = 12.sp), color = c.red)
                         state.guestName.length > GuestNameRules.MAX - 10 -> Text(
                             "${state.guestName.length} / ${GuestNameRules.MAX}",
-                            style = RcxType.Mono.copy(fontSize = 11.sp),
+                            style = RcxType.Mono.copy(fontSize = 12.sp),
                             color = c.muted,
                         )
                         // The rule, always in view (N18).

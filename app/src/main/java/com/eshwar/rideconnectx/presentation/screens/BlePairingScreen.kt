@@ -143,6 +143,10 @@ fun BlePairingScreen(
     }
 
     val connected = state.connectionState as? ConnectionState.Connected
+    // The scan list starts empty after Home and back; keep the connected scooter's card.
+    val shown = if (connected != null && state.devices.none { it.address == connected.address })
+        listOf(BleDevice(connected.name, connected.address, 0, isConnected = true)) + state.devices
+    else state.devices
     // Motorcycle only: "Paired" waits until the bike's 0xFEFB service is found.
     val link by com.eshwar.rideconnectx.data.ble.LinkDiagnostics.state.collectAsStateWithLifecycle()
 
@@ -168,9 +172,11 @@ fun BlePairingScreen(
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
         ) {
-            BackHeader(showBack = false, title = "Pair Your Vehicle", onBack = onBack)
+            BackHeader(showBack = false, title = if (connected != null) "Your vehicle" else "Pair Your Vehicle", onBack = onBack)
 
-            Text(
+            // H2: everything above the buttons scrolls, so landscape still reaches Disconnect.
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            if (connected == null) Text(
                 "Ensure your vehicle's ignition is on",
                 style = RcxType.BodySmall.copy(fontSize = 12.sp),
                 color = c.muted,
@@ -242,18 +248,17 @@ fun BlePairingScreen(
                 // panel and a spinner that had already stopped. Say what
                 // happened, say what to check, and offer to look again.
                 state.devices.isEmpty() && state.scanCompleted && connected == null ->
-                    NothingFound(modifier = Modifier.weight(1f))
+                    NothingFound()
 
-                else -> LazyColumn(
+                else -> Column(
                     modifier = Modifier
-                        .weight(1f)
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(state.devices, key = { it.address }) { device ->
+                    shown.forEach { device ->
                         // Devices appear as they are found rather than popping in.
-                        Box(Modifier.animateItem().enterRise()) {
+                        androidx.compose.runtime.key(device.address) { Box(Modifier.enterRise()) {
                         DeviceRow(
                             device = device,
                             connecting = (state.connectionState as? ConnectionState.Connecting)
@@ -261,30 +266,17 @@ fun BlePairingScreen(
                             connected = connected?.address == device.address,
                             onConnect = { vm.onIntent(ScanUiIntent.SelectDevice(device.address)) },
                         )
-                        }
+                        } }
                     }
                 }
             }
+            }
 
-            Column(
-                Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                PrimaryButton(
-                    label = "Go to Dashboard",
-                    onClick = { connected?.let { onPaired(it.address) } },
-                    enabled = connected != null,
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward, null,
-                            Modifier.size(17.dp), tint = androidx.compose.material3.LocalContentColor.current,
-                        )
-                    },
-                )
-                // Once connected there was no way back off the link short of
-                // killing the app; this is that way.
-                val actions = pairActions(state)
+
+            // Pinned and side by side (BottomActions stacks them at font 1.3+).
+            // "Go to Dashboard" is gone: the dock is the way out (H2).
+            val actions = pairActions(state)
+            if (actions.stop || actions.connectLast || actions.scanAgain || connected != null) com.eshwar.rideconnectx.presentation.components.BottomActions {
                 if (actions.stop) {
                     PrimaryButton(
                         label = "Stop scan",
@@ -306,7 +298,6 @@ fun BlePairingScreen(
                         onClick = { vm.onIntent(ScanUiIntent.StartScan) },
                         secondary = true,
                         modifier = Modifier.fillMaxWidth(),
-                        icon = { Icon(Icons.Filled.Refresh, null, Modifier.size(17.dp), tint = c.blue) },
                     )
                 }
                 if (connected != null) {
@@ -339,10 +330,6 @@ private fun NothingFound(
     Column(
         modifier
             .fillMaxWidth()
-            // This sits in a weighted slot with no scroller of its own, so on a
-            // short screen the illustration would push "Scan again" off the
-            // bottom — the one control the rider came here for.
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -580,7 +567,7 @@ private fun DeviceRow(
                     connecting -> androidx.compose.ui.res.stringResource(R.string.pair_connecting)
                     else -> androidx.compose.ui.res.stringResource(R.string.pair_ready)
                 },
-                style = RcxType.BodySmall.copy(fontSize = 11.sp),
+                style = RcxType.BodySmall.copy(fontSize = 12.sp),
                 color = c.muted,
             )
         }

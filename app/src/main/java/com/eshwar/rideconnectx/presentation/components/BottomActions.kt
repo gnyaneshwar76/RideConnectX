@@ -27,7 +27,7 @@ import com.eshwar.rideconnectx.presentation.theme.RcxType
 /**
  * The app rule for action buttons: pinned at the bottom of the screen. Exactly two
  * buttons sit side by side in ONE row (equal width, 48 dp high). They stack instead
- * when the font scale is 1.3 or more, when a label would wrap, or for 1 or 3+ items.
+ * when the font scale is 1.3 or more on a narrow (portrait) screen, when a label would wrap, or for 1 or 3+ items.
  * Put the page content in a `Modifier.weight(1f)` scroller above this. Order: main
  * action first (left), red last. Use [PrimaryButton] and [DangerButton] with
  * `Modifier.fillMaxWidth()`. Set [sideBySide] false when a child is not a button.
@@ -51,7 +51,8 @@ fun BottomActions(
         val free = Constraints(minWidth = w, maxWidth = w, maxHeight = Constraints.Infinity)
         // Decide first with intrinsic heights (no measure), then measure each child exactly once.
         val half = (w - gap) / 2
-        val row = rowFits(sideBySide, bigFont, measurables.size) {
+        // A landscape screen is wide enough for two big-font buttons; stacking there hides the page.
+        val row = rowFits(sideBySide, bigFont && w < 500.dp.roundToPx(), measurables.size) {
             measurables.all { it.minIntrinsicHeight(half) <= 52.dp.roundToPx() }
         }
         val items = measurables.map {
@@ -94,7 +95,7 @@ fun DangerButton(
             .background(c.red.copy(alpha = 0.094f))
             .border(1.5.dp, c.red.copy(alpha = 0.31f), shape)
             .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

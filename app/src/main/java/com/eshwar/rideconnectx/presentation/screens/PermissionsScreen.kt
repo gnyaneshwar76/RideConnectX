@@ -397,7 +397,7 @@ private fun PermissionCard(
                     if (permission.required) {
                         Text(
                             "REQUIRED",
-                            style = RcxType.Mono.copy(fontSize = 11.sp),
+                            style = RcxType.Mono.copy(fontSize = 12.sp),
                             color = c.blue,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))

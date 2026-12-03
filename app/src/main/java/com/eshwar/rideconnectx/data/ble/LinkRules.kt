@@ -24,6 +24,10 @@ enum class WatchAction {
 object ReconnectPolicy {
     const val MIN_MS = 3_000L
     const val MAX_MS = 15_000L
+    /** Scooter off for a long time: fewer radio wake-ups. */
+    const val SLOW_MS = 30_000L
+    /** About 5 minutes of failed tries at [MAX_MS] before slowing down. */
+    const val SLOW_AFTER_TRIES = 20
     const val IDLE_RECHECK_MS = 30_000L
 
     fun decide(
@@ -42,12 +46,13 @@ object ReconnectPolicy {
     }
 
     /** Gap before the next try; widens while attempts keep failing. */
-    fun nextDelay(current: Long): Long = (current * 2).coerceAtMost(MAX_MS)
+    fun nextDelay(current: Long, failedTries: Int = 0): Long =
+        if (failedTries >= SLOW_AFTER_TRIES) SLOW_MS else (current * 2).coerceAtMost(MAX_MS)
 }
 
-/** Motorcycle path: how long one connect may stay silent before it is dropped and retried. */
+/** How long one connect (any device) may stay silent before it is dropped and retried. */
 object AttemptRules {
-    const val MOTORCYCLE_CONNECT_TIMEOUT_MS = 10_000L
+    const val CONNECT_TIMEOUT_MS = 10_000L
 
     /** An attempt is stuck when it is still pending but no GATT link came up. */
     fun isStuck(pending: Boolean, linked: Boolean): Boolean = pending && !linked

@@ -54,6 +54,8 @@ fun SettingsGroup(
     title: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
+    /** 0 for rows split by [SettingsDivider] (the divider is the only gap); 12 dp for toggle-only groups. */
+    rowGap: androidx.compose.ui.unit.Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
     val c = Rcx.colors
@@ -73,7 +75,7 @@ fun SettingsGroup(
                 .clip(shape)
                 .cardSurface(shape)
                 .padding(vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(rowGap),
         ) {
             content()
         }

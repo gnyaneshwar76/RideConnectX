@@ -182,6 +182,11 @@ class UserPreferencesStore @Inject constructor(
         it.remove(COLOR_ID)
     }
 
+    /** The saved model and its paint go together (N197: a changed vehicle type must not keep a model of the old type). */
+    suspend fun clearVehicle() = context.userPrefs.edit {
+        it.remove(VEHICLE_ID); it.remove(COLOR_ID)
+    }
+
     suspend fun saveColor(colorId: String) = context.userPrefs.edit {
         it[COLOR_ID] = colorId
     }

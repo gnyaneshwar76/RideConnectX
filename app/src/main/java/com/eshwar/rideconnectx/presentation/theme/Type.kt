@@ -95,18 +95,18 @@ object RcxType {
         fontSize = 16.sp,
     )
 
-    /** Data readout, e.g. "42 km/h" — JetBrains Mono 500, 11sp. */
+    /** Data readout, e.g. "42 km/h" — JetBrains Mono 500, 12sp. */
     val Mono = TextStyle(
         fontFamily = JetBrainsMono,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
     )
 
-    /** Tiny tracked caption, e.g. "SMART NAVIGATION" — JetBrains Mono 500, 9sp. */
+    /** Tiny tracked caption, e.g. "SMART NAVIGATION" — JetBrains Mono 500, 12sp. */
     val MonoTiny = TextStyle(
         fontFamily = JetBrainsMono,
         fontWeight = FontWeight.Medium,
-        fontSize = 9.sp,
+        fontSize = 12.sp,
         letterSpacing = 1.5.sp,
     )
 }

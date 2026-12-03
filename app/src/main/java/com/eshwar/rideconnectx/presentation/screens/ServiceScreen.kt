@@ -1,5 +1,6 @@
 package com.eshwar.rideconnectx.presentation.screens
 
+import com.eshwar.rideconnectx.data.local.ServicePreferencesStore
 import com.eshwar.rideconnectx.presentation.components.safeDrawingCentred
 import com.eshwar.rideconnectx.presentation.components.contentWidth
 import com.eshwar.rideconnectx.presentation.theme.sheetEnter
@@ -268,16 +269,14 @@ fun ServiceScreen(
                 // The record odometer starts empty on purpose: pre-filling it with the
                 // last known reading was a trap (typing appended to it, 160,290 km once).
                 PrimaryButton(
-                    label = stringResource(R.string.service_add_record),
+                    label = stringResource(R.string.service_add_record_short),
                     onClick = { editingId = 0L },
-                    icon = { Icon(Icons.Filled.Add, null, Modifier.size(18.dp), tint = Color.White) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 PrimaryButton(
-                    label = stringResource(R.string.service_add_task),
+                    label = stringResource(R.string.service_add_task_short),
                     onClick = { editingTaskId = 0L },
                     secondary = true,
-                    icon = { Icon(Icons.Filled.Add, null, Modifier.size(18.dp), tint = c.blue) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -338,6 +337,10 @@ fun ServiceScreen(
 
 private val RemindOptionsKm = listOf(100, 200, 500)
 
+/** Miles shown as clean steps (60/120/300); the stored km stay 100/200/500 (M21). */
+private fun remindLabel(unit: DistanceUnit, km: Int): String =
+    if (unit == DistanceUnit.KM) unit.format(km) else "${when (km) { 100 -> 60; 200 -> 120; else -> 300 }} ${unit.short}"
+
 @Composable
 private fun RemindersCard(
     enabled: Boolean,
@@ -365,11 +368,57 @@ private fun RemindersCard(
                 color = c.muted,
                 modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
             )
+            val preset = RemindOptionsKm.indexOf(remindBeforeKm)
+            var custom by rememberSaveable { mutableStateOf(false) }
             SegmentedRow(
-                options = RemindOptionsKm.map { unit.format(it) },
-                selected = RemindOptionsKm.indexOf(remindBeforeKm),
-                onSelect = { onRemindBefore(RemindOptionsKm[it]) },
+                options = RemindOptionsKm.map { remindLabel(unit, it) } +
+                    if (preset >= 0) stringResource(R.string.service_remind_custom) else unit.format(remindBeforeKm),
+                selected = if (preset >= 0) preset else RemindOptionsKm.size,
+                onSelect = { if (it < RemindOptionsKm.size) onRemindBefore(RemindOptionsKm[it]) else custom = true },
                 enabled = enabled,
+            )
+            if (custom) CustomRemindSheet(unit, remindBeforeKm, onSave = onRemindBefore, onDismiss = { custom = false })
+        }
+    }
+}
+
+/** The rider types in their own unit; the stored value is km, held to 50-2000. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomRemindSheet(unit: DistanceUnit, currentKm: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
+    val c = Rcx.colors
+    val range = ServicePreferencesStore.REMIND_BEFORE_RANGE_KM
+    val shown = if (unit == DistanceUnit.KM) range else 32..1242
+    var text by rememberSaveable { mutableStateOf("") }
+    val typed = text.toIntOrNull()
+    val valid = typed != null && typed in shown
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = sheetContainerColor()) {
+        SheetScaffold(
+            buttons = {
+                PrimaryButton(stringResource(R.string.common_cancel), onClick = onDismiss, secondary = true, modifier = Modifier.fillMaxWidth())
+                PrimaryButton(
+                    label = stringResource(R.string.common_save),
+                    onClick = { onSave(toKm(unit, typed!!, currentKm).coerceIn(range)); onDismiss() },
+                    enabled = valid,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+        ) {
+            Text(stringResource(R.string.service_remind_before), style = RcxType.Label.copy(fontSize = 16.sp), color = c.text)
+            Text(
+                "${shown.first} to ${shown.last} ${unit.short}",
+                style = RcxType.BodySmall.copy(fontSize = 12.sp),
+                color = c.muted,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            OutlinedTextField(
+                value = text,
+                onValueChange = { v -> text = v.filter(Char::isDigit).take(4) },
+                singleLine = true,
+                label = { Text(unit.short) },
+                isError = text.isNotEmpty() && !valid,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -562,7 +611,10 @@ private fun StatTile(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(icon, null, Modifier.size(13.dp), tint = c.muted)
-            Text(label, style = RcxType.MonoTiny, color = c.muted)
+            // Capped so "REMAINING" never breaks mid-word at font 2.0 (M25).
+            com.eshwar.rideconnectx.presentation.components.CappedFontScale(1.15f) {
+                Text(label, style = RcxType.MonoTiny, color = c.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -879,7 +931,7 @@ private fun ServiceRecordSheet(
                     label = if (saved) stringResource(R.string.service_saved) else stringResource(R.string.service_save_record),
                     onClick = {
                         if (!saved) {
-                            error = onSave(servicedAt, centre, odometer.text.toIntOrNull()?.let { toKm(unit, it) }, notes)
+                            error = onSave(servicedAt, centre, odometer.text.toIntOrNull()?.let { toKm(unit, it, record.odometerKm) }, notes)
                             saved = error == null
                         }
                     },
@@ -925,7 +977,7 @@ private fun ServiceRecordSheet(
             // centres for the city: "Near me" and past centres. The last state
             // and city are remembered, so the next open starts at centres.
             // Typing is always allowed and saves as typed.
-            var centreOpen by remember { mutableStateOf(false) }
+            var centreOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             var pickState by rememberSaveable { mutableStateOf(rememberedState) }
             var pickCity by rememberSaveable { mutableStateOf(rememberedCity) }
             val focus = LocalFocusManager.current
@@ -1226,7 +1278,7 @@ private fun TaskSheet(
                     label = if (saved) stringResource(R.string.service_saved) else stringResource(R.string.service_save),
                     onClick = {
                         if (saved) Unit
-                        else if (valid) { onSave(label, everyKm.toIntOrNull()?.let { toKm(unit, it) }); saved = true }
+                        else if (valid) { onSave(label, everyKm.toIntOrNull()?.let { toKm(unit, it, task.everyKm) }); saved = true }
                         else showError = true
                     },
                     icon = if (saved) { { SavedTick() } } else null,
@@ -1314,9 +1366,15 @@ private fun FieldLabel(text: String) {
     )
 }
 
-/** What the rider typed in their unit, back to the kilometres that are stored. */
-private fun toKm(unit: DistanceUnit, value: Int): Int =
-    if (unit == DistanceUnit.KM) value else Math.round(value * 1.609344).toInt()
+/**
+ * What the rider typed in their unit, back to the kilometres that are stored. A value the rider did
+ * not change keeps the stored [originalKm]: km to miles and back drifts by 1 (M21).
+ */
+private fun toKm(unit: DistanceUnit, value: Int, originalKm: Int = 0): Int = when {
+    unit == DistanceUnit.KM -> value
+    originalKm > 0 && value == unit.fromKm(originalKm) -> originalKm
+    else -> Math.round(value * 1.609344).toInt()
+}
 
 /** Maps searches around the rider; the browser when no Maps app is installed. */
 private fun openNearbyServiceCentres(context: android.content.Context) {

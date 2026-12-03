@@ -146,7 +146,7 @@ fun CreateProfileScreen(
 
     // Back mid-setup used to drop the rider out of the app without a word. It
     // asks first, and leaving undoes the unfinished setup (rider, 26 Sep).
-    var confirmLeave by remember { mutableStateOf(false) }
+    var confirmLeave by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = creating) { confirmLeave = true }
     if (confirmLeave) {
         ConfirmSheet(
@@ -171,13 +171,6 @@ fun CreateProfileScreen(
     // choice, which is what the pair of media permissions in the manifest buys.
     // The picker then opens whatever the answer was: refusing should narrow what
     // the app can see, not stop the rider setting a picture.
-    val requestPhotos = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        pickPhoto.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-        )
-    }
 
     Box(
         Modifier
@@ -225,7 +218,7 @@ fun CreateProfileScreen(
                         accent = selection.vehicle?.accent ?: c.blue,
                         photoUri = ui.photoUri,
                         photoVersion = ui.photoVersion,
-                        onPick = { requestPhotos.launch(AppPermissions.photos.manifest.toTypedArray()) },
+                        onPick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         onRemove = vm::removePhoto,
                     )
 
@@ -304,7 +297,7 @@ fun CreateProfileScreen(
 
                 ChooserRow(
                     label = "Vehicle type",
-                    value = if (selection.vehicle != null) ui.category.label.dropLast(1) else null,
+                    value = selection.vehicle?.category?.label?.dropLast(1),
                     placeholder = "Scooter or motorcycle",
                     onClick = { vm.openPicker(VehiclePicker.Type) },
                 )
@@ -582,7 +575,7 @@ private fun RcxField(
             )
             hint != null -> Text(
                 hint,
-                style = RcxType.BodySmall.copy(fontSize = 11.sp),
+                style = RcxType.BodySmall.copy(fontSize = 12.sp),
                 color = lerp(c.muted, c.blue, glow),
                 modifier = Modifier.padding(start = 4.dp, top = 5.dp),
             )
@@ -649,7 +642,7 @@ private fun ChooserRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = RcxType.BodySmall.copy(fontSize = 11.sp), color = c.muted)
+            Text(label, style = RcxType.BodySmall.copy(fontSize = 12.sp), color = c.muted)
             Text(
                 value ?: placeholder,
                 style = RcxType.Label.copy(fontSize = 15.sp),
@@ -951,7 +944,7 @@ private fun ModelCard(vehicle: Vehicle, selected: Boolean, dimmed: Boolean, onCl
                 if (vehicle.tag.isNotBlank()) {
                     Text(
                         vehicle.tag,
-                        style = RcxType.BodySmall.copy(fontSize = 10.sp),
+                        style = RcxType.BodySmall.copy(fontSize = 12.sp),
                         color = vehicle.accent,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))

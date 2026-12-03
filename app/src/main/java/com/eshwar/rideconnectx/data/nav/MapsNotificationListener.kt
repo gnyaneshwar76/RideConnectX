@@ -71,14 +71,8 @@ class MapsNotificationListener : NotificationListenerService() {
          * inherit this trust. Membership here is only checked together with the
          * system flag — see [isTrustedCallSource].
          */
-        private val TELECOM_PACKAGES = setOf(
-            "com.android.server.telecom",
-            "com.android.dialer",
-            "com.android.incallui",
-            "com.google.android.dialer",
-            "com.samsung.android.dialer",
-            "com.samsung.android.incallui",
-        )
+        private val SMS_APPS = setOf("com.google.android.apps.messaging", "com.samsung.android.messaging")
+        private val TELECOM_PACKAGES = AppTiers.TELECOM_PACKAGES
 
         /**
          * Apps that place calls the rider cares about and are already trusted
@@ -286,9 +280,9 @@ class MapsNotificationListener : NotificationListenerService() {
 
         val extras = sbn.notification.extras ?: return
 
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty()
+        val title = LocalNumbers.ascii(extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty())
+        val text = LocalNumbers.ascii(extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty())
+        val subText = LocalNumbers.ascii(extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty())
 
         // Icon rendering and matching run several times a second for a whole ride: not on the main thread.
         // A slow phone falls behind Maps: only the newest post is worth its work, old ones must not queue.
@@ -375,7 +369,7 @@ class MapsNotificationListener : NotificationListenerService() {
                 "android.ongoingActivityNoti.primaryInfo",
                 "android.ongoingActivityNoti.chipExpandedText",
                 "android.shortCriticalText",
-            ).map { extras.getCharSequence(it)?.toString().orEmpty() },
+            ).map { LocalNumbers.ascii(extras.getCharSequence(it)?.toString().orEmpty()) },
         )
         val navTitle = live?.title ?: title
         val navText = live?.text ?: text
@@ -457,7 +451,7 @@ class MapsNotificationListener : NotificationListenerService() {
         // The 30 Sep ride: a friend's call never showed on the cluster, and
         // nothing recorded whether the app even saw it.
         if (isCall && !trustedCall) {
-            logAlert("CALL notification from ${sbn.packageName} IGNORED (not a trusted dialer)")
+            logAlert("CALL notification from ${sbn.packageName} IGNORED (not a trusted dialer; telecomName=${sbn.packageName in TELECOM_PACKAGES} systemApp=${isSystemPackage(sbn.packageName)})")
         }
         when {
             trustedCall -> {
@@ -519,7 +513,7 @@ class MapsNotificationListener : NotificationListenerService() {
                 val rawWho = cleanStoredText(extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty())
                 val rawBody = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
                 // One-time codes and bank texts: sender name only, the body goes nowhere (history, log, cluster).
-                val view = AppTiers.messageView(rawWho, rawBody, alertsNameOnly)
+                val view = AppTiers.messageView(rawWho, rawBody, alertsNameOnly, fromSms = sbn.packageName == defaultSms() || sbn.packageName in SMS_APPS)
                 val who = view.who
                 val route = routeFor(tier, sbn.packageName)
                 if (!route.store) return
@@ -635,8 +629,8 @@ class MapsNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         // Nobody is reading Maps any more: stop GPS and blank the cluster.
         ListenerWatchdog.onDisconnected(this)
-        // Behind any frame still in the lane, like a Maps removal, so a late frame cannot restart the relay.
-        scope.launch(mapsLane) { kotlinx.coroutines.withContext(Dispatchers.Main) { relay.stop() } }
+        // Direct: onDestroy cancels the scope right after this, so a launched stop could never run.
+        relay.stop()
         endAllCalls()
         super.onListenerDisconnected()
     }
@@ -684,8 +678,8 @@ class MapsNotificationListener : NotificationListenerService() {
         }
         // Maps clearing its notification means the route ended or was cancelled.
         Log.d(TAG, "Maps navigation notification removed — stopping relay")
-        // After any frame still in the lane, so a late frame cannot restart the relay; stop stays on main.
-        scope.launch(mapsLane) { kotlinx.coroutines.withContext(Dispatchers.Main) { relay.stop() } }
+        // After any frame still in the lane; the relay orders the stop behind its own queued turns.
+        scope.launch(mapsLane) { relay.stop() }
     }
 }
 
@@ -695,6 +689,36 @@ class MapsNotificationListener : NotificationListenerService() {
  * Kept separate from the service so it can be reasoned about — and tested —
  * without an Android notification in hand.
  */
+/**
+ * H5: Maps in Hindi, Telugu, Arabic, Russian... writes its own digits and units ("५०० मी").
+ * The parser reads ASCII ("500 m"), so those riders got no turns at all. Digits of any
+ * script become 0-9 and the common local units become km / m. English text is unchanged.
+ * shortcut: units are a guess from each language's usual short form (no capture yet); add
+ * a row when a rider's ride log shows one that is missed.
+ */
+object LocalNumbers {
+    private val KM = listOf("कि॰मी॰", "कि.मी.", "किमी", "కి.మీ", "కి.మీ.", "கி.மீ", "ಕಿ.ಮೀ", "കി.മീ", "কিমি", "કિમી", "ਕਿ.ਮੀ.", "كم", "км")
+    private val M = listOf("मीटर", "मी॰", "मी", "మీ", "மீ", "ಮೀ", "മീ", "মি", "મી", "ਮੀ", "م", "м")
+    private val UNIT = Regex(
+        "(\\d)[\\s\u00A0\u202F]*(" + (KM + M).joinToString("|") { Regex.escape(it) } + ")(?![\\p{L}\\p{M}])",
+    )
+
+    fun ascii(s: String): String {
+        if (s.all { it.code < 128 }) return s
+        val digits = buildString(s.length) {
+            for (c in s) append(
+                when {
+                    c == '\u066B' -> '.'          // Arabic decimal separator
+                    c == '\u066C' -> ','          // Arabic thousands separator
+                    c !in '0'..'9' && Character.isDigit(c) -> '0' + Character.getNumericValue(c)
+                    else -> c
+                }
+            )
+        }
+        return UNIT.replace(digits) { m -> m.groupValues[1] + " " + if (m.groupValues[2] in KM) "km" else "m" }
+    }
+}
+
 object MapsNotificationParser {
 
     /** "400 m", "1.2 km", "250 ft", "0.5 mi" — the distance to the next turn. */
@@ -857,6 +881,7 @@ object MapsNotificationParser {
     }
 
     private const val SHORT_CRITICAL_INDEX = 2
+    private val THOUSANDS = Regex("""[1-9]\d{0,2}(,\d{3})+""")
     private val BARE_METRES = Regex("""[\s\u00A0\u202F]*\d+(?:[.,]\d+)?[\s\u00A0\u202F]*m[\s\u00A0\u202F]*""", RegexOption.IGNORE_CASE)
 
     /** Parses a live-update frame; an unknown turn distance stays unknown ("" in distanceToTurn). */
@@ -866,7 +891,9 @@ object MapsNotificationParser {
     /** "400 m" / "1,2 km" / "0.5 mi" / "50 ft" to metres; null when there is no distance. */
     internal fun distanceToMetres(text: String): Int? {
         val m = DISTANCE.find(text) ?: return null
-        val value = m.groupValues[1].replace(',', '.').toFloatOrNull() ?: return null
+        val raw = m.groupValues[1]
+        // "1,234 km" is one thousand two hundred, not 1.234; "1,5 km" and "0,500 km" stay decimal.
+        val value = (if (THOUSANDS.matches(raw)) raw.replace(",", "") else raw.replace(',', '.')).toFloatOrNull() ?: return null
         return when (m.groupValues[2].lowercase()) {
             "km" -> value * 1000
             "mi" -> value * 1609.34f

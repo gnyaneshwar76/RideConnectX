@@ -30,4 +30,8 @@ interface ServiceRecordDao {
 
     @Delete
     suspend fun delete(record: ServiceRecordEntity)
+
+    /** One owner's rows only (Delete local data). */
+    @Query("DELETE FROM service_records WHERE ownerId = :owner")
+    suspend fun clear(owner: String)
 }

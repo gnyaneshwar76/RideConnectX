@@ -57,6 +57,8 @@ class BleForegroundService : Service() {
         const val GATT_ERROR_133 = 133
         const val MAX_RETRIES = 3
         const val GATT_SETTLE_MS = 250L
+        /** 30-byte frame plus the 3-byte ATT header. */
+        const val MIN_MTU = 33
         const val RETRY_DELAY_MS = 600L
 
         /** Link up but MTU/discovery never finished: give up and let the watcher retry. */
@@ -105,10 +107,10 @@ class BleForegroundService : Service() {
     /** Set once service discovery has been judged (cluster found or not). */
     @Volatile private var setupDone = false
 
-    /** Motorcycle only: a connect that never answers (Samsung direct connect can hang for minutes) is dropped so the watcher retries. */
+    /** Any device: a connect that never answers (Samsung direct connect can hang for minutes) is dropped so the watcher retries. */
     private val connectWatchdog = Runnable {
         if (AttemptRules.isStuck(pendingAddress != null, linkedAddress != null)) {
-            Log.w(TAG, "Connect attempt got no answer in ${AttemptRules.MOTORCYCLE_CONNECT_TIMEOUT_MS} ms - dropping it so it is retried")
+            Log.w(TAG, "Connect attempt got no answer in ${AttemptRules.CONNECT_TIMEOUT_MS} ms - dropping it so it is retried")
             closeGatt()
             pendingAddress = null
             retryCount = 0
@@ -116,6 +118,19 @@ class BleForegroundService : Service() {
             updateNotification("Disconnected")
         }
     }
+
+    /**
+     * The one delayed GATT open (settle or 133 retry). Named so [closeGatt] and
+     * [disconnect] can cancel it; it reads [pendingAddress], which a Disconnect clears.
+     */
+    private val openRunnable = Runnable {
+        val address = pendingAddress ?: return@Runnable
+        val adapter = (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+        runCatching { adapter?.getRemoteDevice(address) }.getOrNull()?.let(::openGatt)
+    }
+
+    /** Bumped by every Disconnect; a connect queued before it is dropped (Connect then Disconnect race). */
+    private val connectEpoch = java.util.concurrent.atomic.AtomicInteger()
 
     private val setupWatchdog = Runnable {
         if (bluetoothGatt != null && linkedAddress != null && !setupDone) failLink("setup timed out")
@@ -247,6 +262,9 @@ class BleForegroundService : Service() {
             Log.d(TAG, "onMtuChanged: mtu=$mtu, status=$status")
             if (gatt !== bluetoothGatt) return
             LinkDiagnostics.update { it.copy(mtu = mtu) }
+            if (status != BluetoothGatt.GATT_SUCCESS || mtu < MIN_MTU) {
+                Log.w(TAG, "MTU $mtu (status=$status) is below $MIN_MTU: 30-byte frames may be cut")
+            }
             commandQueue.onCommandCompleted(gatt)
             commandQueue.addCommand(GattCommand.DiscoverServices(), gatt)
         }
@@ -285,6 +303,7 @@ class BleForegroundService : Service() {
             Log.i(TAG, "===== END GATT PROFILE =====")
 
             resolveWriteCharacteristic(gatt)
+            if (gatt !== bluetoothGatt) return
 
             // Subscribing to every notify characteristic means whatever the
             // scooter volunteers is captured, rather than guessed at.
@@ -306,11 +325,16 @@ class BleForegroundService : Service() {
                 Log.d(TAG, "Notification enabled failed: ${descriptor.characteristic.uuid}")
             }
             commandQueue.onCommandCompleted(gatt)
+            // Without the subscription there are no odometer or fuel readings: try once more per connect.
+            if (status != BluetoothGatt.GATT_SUCCESS && retriedSubscriptions.add(descriptor.characteristic.uuid)) {
+                enableNotifications(gatt, descriptor.characteristic)
+            }
         }
 
         override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
             if (gatt !== bluetoothGatt) return
-            commandQueue.onCommandCompleted(gatt)
+            if (status != BluetoothGatt.GATT_SUCCESS) Log.w(TAG, "Write refused by the scooter, status=$status")
+            commandQueue.onCommandCompleted(gatt, ok = status == BluetoothGatt.GATT_SUCCESS)
         }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
@@ -334,6 +358,10 @@ class BleForegroundService : Service() {
             value?.let { _notifications.tryEmit(characteristic.uuid.toString() to it) }
         }
     }
+
+    /** Characteristics whose subscription was already retried on this link. */
+    private val retriedSubscriptions: MutableSet<java.util.UUID> =
+        java.util.Collections.synchronizedSet(mutableSetOf())
 
     /** The scooter the current client is actually connected to, or null. */
     @Volatile
@@ -386,6 +414,7 @@ class BleForegroundService : Service() {
                 TAG,
                 "No write characteristic (FEFB, or FFF0 for the motorcycle family) — not the cluster; nothing will be sent",
             )
+            failLink("no cluster service")
         } else {
             Log.i(
                 TAG,
@@ -678,7 +707,17 @@ class BleForegroundService : Service() {
      */
     @SuppressLint("MissingPermission")
     fun connect(deviceAddress: String, savedName: String? = null) {
+        val epoch = connectEpoch.get()
         mainHandler.post {
+            if (epoch != connectEpoch.get()) {
+                Log.d(TAG, "Connect to $deviceAddress dropped - Disconnect came after it")
+                return@post
+            }
+            // The same attempt is already running: a second one only leaks a GATT client.
+            if (pendingAddress == deviceAddress) {
+                Log.d(TAG, "Connect to $deviceAddress already in progress")
+                return@post
+            }
             Log.d(TAG, "Connect requested: $deviceAddress")
             val manager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
             val adapter = manager.adapter
@@ -717,7 +756,7 @@ class BleForegroundService : Service() {
             retryCount = 0
 
             closeGatt()
-            mainHandler.postDelayed({ openGatt(device) }, GATT_SETTLE_MS)
+            mainHandler.postDelayed(openRunnable, GATT_SETTLE_MS)
         }
     }
 
@@ -735,13 +774,11 @@ class BleForegroundService : Service() {
             // BLUETOOTH_CONNECT revoked: report the failure and use the normal bounded retry.
             Log.e(TAG, "connectGatt refused: Bluetooth permission revoked", e)
             _connectionState.tryEmit(BluetoothProfile.STATE_DISCONNECTED)
-            if (willRetry(GATT_ERROR_133)) retry()
+            if (willRetry(GATT_ERROR_133)) retry() else pendingAddress = null
             return
         }
         mainHandler.removeCallbacks(connectWatchdog)
-        if (currentFamily() == com.eshwar.rideconnectx.domain.ClusterFamily.MOTORCYCLE) {
-            mainHandler.postDelayed(connectWatchdog, AttemptRules.MOTORCYCLE_CONNECT_TIMEOUT_MS)
-        }
+        mainHandler.postDelayed(connectWatchdog, AttemptRules.CONNECT_TIMEOUT_MS)
     }
 
     /**
@@ -758,15 +795,13 @@ class BleForegroundService : Service() {
         Log.w(TAG, "status=133 — retry $retryCount/$MAX_RETRIES for $address")
         closeGatt()
 
-        mainHandler.postDelayed({
-            val adapter = (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
-            adapter?.getRemoteDevice(address)?.let(::openGatt)
-        }, RETRY_DELAY_MS)
+        mainHandler.postDelayed(openRunnable, RETRY_DELAY_MS)
     }
 
     @SuppressLint("MissingPermission")
     private fun closeGatt() {
         unregisterBondReceiver()
+        mainHandler.removeCallbacks(openRunnable)
         mainHandler.removeCallbacks(setupWatchdog)
         mainHandler.removeCallbacks(connectWatchdog)
         bluetoothGatt?.let {
@@ -776,6 +811,7 @@ class BleForegroundService : Service() {
         bluetoothGatt = null
         linkedAddress = null
         writeCharacteristic = null
+        retriedSubscriptions.clear()
         commandQueue.clear()
     }
 
@@ -795,9 +831,20 @@ class BleForegroundService : Service() {
         Log.d(TAG, "User disconnect requested")
         // Clearing this first stops the 133 path from "helpfully" reconnecting
         // straight after a deliberate disconnect.
+        connectEpoch.incrementAndGet()
         pendingAddress = null
         retryCount = 0
-        mainHandler.post { bluetoothGatt?.disconnect() }
+        mainHandler.post {
+            // A delayed open or watchdog still queued must not bring the link back.
+            mainHandler.removeCallbacks(openRunnable)
+            mainHandler.removeCallbacks(connectWatchdog)
+            bluetoothGatt?.disconnect()
+        }
+    }
+
+    /** The heartbeat gave up: report the link as gone so the watcher reconnects (state must not stay Connected). */
+    fun dropLink(why: String) {
+        mainHandler.post { if (bluetoothGatt != null) failLink(why) }
     }
 
     @SuppressLint("MissingPermission")

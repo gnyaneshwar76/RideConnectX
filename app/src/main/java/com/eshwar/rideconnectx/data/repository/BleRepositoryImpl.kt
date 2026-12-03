@@ -121,6 +121,7 @@ class BleRepositoryImpl @Inject constructor(
     private fun startReconnectWatcher() {
         repositoryScope.launch {
             var delayMs = ReconnectPolicy.MIN_MS
+            var failedTries = 0
             // Let the constructor finish first: the state flow is declared after init.
             kotlinx.coroutines.delay(1_000)
             while (true) {
@@ -140,11 +141,13 @@ class BleRepositoryImpl @Inject constructor(
                     WatchAction.WAIT_FOR_DROP -> {
                         _connectionState.first { it !is ConnectionState.Connected }
                         delayMs = ReconnectPolicy.MIN_MS
+                        failedTries = 0
                         kotlinx.coroutines.delay(ReconnectPolicy.MIN_MS)
                     }
                     WatchAction.SLEEP_UNTIL_WOKEN -> {
                         wake.receive()
                         delayMs = ReconnectPolicy.MIN_MS
+                        failedTries = 0
                     }
                     WatchAction.SLEEP_LONG ->
                         withTimeoutOrNull(ReconnectPolicy.IDLE_RECHECK_MS) { wake.receive() }
@@ -154,7 +157,7 @@ class BleRepositoryImpl @Inject constructor(
                         startLink(address!!, fromWatcher = true)
                         kotlinx.coroutines.delay(delayMs)
                         // Widen the gap only while it keeps failing.
-                        delayMs = ReconnectPolicy.nextDelay(delayMs)
+                        delayMs = ReconnectPolicy.nextDelay(delayMs, ++failedTries)
                     }
                 }
             }
@@ -538,7 +541,8 @@ class BleRepositoryImpl @Inject constructor(
                 .onStart {
                     // Runs once the collector is attached, so no state is missed.
                     Log.d(TAG, "Subscribed; issuing connect for $address")
-                    service.connect(address, sessionDataStore.lastDeviceName.first())
+                    // M3: another scooter must not inherit the last one's name (it decides family and checksum).
+                    service.connect(address, if (address == savedAddress) sessionDataStore.lastDeviceName.first() else name)
                 }
                 .map { state ->
                     when (state) {
@@ -823,7 +827,9 @@ class BleRepositoryImpl @Inject constructor(
                     failures = 0
                     burst.afterBeat()
                 } else if (++failures >= 3 || bleService?.isReadyToWrite != true) {
-                    Log.d(TAG, "Heartbeat not written ($failures) - link gone, stopping")
+                    Log.d(TAG, "Heartbeat not written ($failures) - link gone, dropping it so it reconnects")
+                    // Without this the state stays Connected and nothing ever restarts the heartbeat.
+                    if (kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.isActive == true && !userDisconnected) bleService?.dropLink("heartbeat gave up")
                     return@launch
                 }
 

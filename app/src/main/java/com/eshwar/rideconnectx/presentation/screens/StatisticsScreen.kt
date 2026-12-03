@@ -171,7 +171,7 @@ fun StatisticsScreen(
                 item {
                     Text(
                         "RIDE HISTORY",
-                        style = RcxType.MonoTiny.copy(fontSize = 10.sp),
+                        style = RcxType.MonoTiny.copy(fontSize = 12.sp),
                         // Always light, in both styles. This is bare text
                         // directly on the photograph — the photo is full-bleed
                         // whether or not the cards are glass, so keying this to
@@ -254,14 +254,14 @@ private fun Summary(
         Column(Modifier.padding(14.dp)) {
             // Capped so "DISTANCE" stays one word at the biggest font size.
             com.eshwar.rideconnectx.presentation.components.CappedFontScale(1.2f) {
-                Text(label, style = RcxType.MonoTiny.copy(fontSize = 9.sp), color = secondary, maxLines = 1, softWrap = false)
+                Text(label, style = RcxType.MonoTiny.copy(fontSize = 12.sp), color = secondary, maxLines = 1, softWrap = false)
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 RollingText(value, style = RcxType.Wordmark.copy(fontSize = 20.sp), color = accent)
                 if (unit.isNotEmpty()) {
                     Spacer(Modifier.width(3.dp))
-                    Text(unit, style = RcxType.Mono.copy(fontSize = 10.sp), color = secondary)
+                    Text(unit, style = RcxType.Mono.copy(fontSize = 12.sp), color = secondary)
                 }
             }
         }
@@ -281,6 +281,13 @@ private fun DistanceChart(buckets: List<RideBucket>) {
     // Touch or drag across the bars to read one.
     var picked by remember(buckets) { mutableStateOf<Int?>(null) }
     val unit = LocalDistanceUnit.current
+    // Text for a screen reader: the chart itself can only be read by dragging a finger (B17).
+    val best = buckets.maxByOrNull { it.meters }
+    val chartDesc = androidx.compose.ui.res.stringResource(
+        R.string.stats_chart_desc,
+        "%.1f %s".format(unit.fromKm(buckets.sumOf { it.meters } / 1000f), unit.short),
+        best?.let { "${it.label} ${"%.1f".format(unit.fromKm(it.meters / 1000f))} ${unit.short}" } ?: "-",
+    )
 
     Column(
         Modifier
@@ -290,11 +297,11 @@ private fun DistanceChart(buckets: List<RideBucket>) {
             .padding(16.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("DISTANCE", style = RcxType.MonoTiny.copy(fontSize = 9.sp), color = c.muted)
+            Text("DISTANCE", style = RcxType.MonoTiny.copy(fontSize = 12.sp), color = c.muted)
             picked?.let { buckets.getOrNull(it) }?.let { b ->
                 Text(
                     "${b.label} · ${"%.1f".format(unit.fromKm(b.meters / 1000f))} ${unit.short}",
-                    style = RcxType.Mono.copy(fontSize = 10.sp),
+                    style = RcxType.Mono.copy(fontSize = 12.sp),
                     color = c.blue,
                 )
             }
@@ -302,7 +309,7 @@ private fun DistanceChart(buckets: List<RideBucket>) {
         Spacer(Modifier.height(12.dp))
 
         Canvas(
-            Modifier.fillMaxWidth().height(120.dp).pointerInput(buckets) {
+            Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = chartDesc }.pointerInput(buckets) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     fun at(x: Float) = (x / size.width * buckets.size).toInt().coerceIn(0, buckets.size - 1)
@@ -330,7 +337,7 @@ private fun DistanceChart(buckets: List<RideBucket>) {
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             buckets.forEach {
-                Text(it.label, style = RcxType.Mono.copy(fontSize = 9.sp), color = c.muted)
+                Text(it.label, style = RcxType.Mono.copy(fontSize = 12.sp), color = c.muted)
             }
         }
     }
@@ -367,7 +374,7 @@ private fun RideRow(ride: RideEntity, onClick: () -> Unit) {
             )
             Text(
                 "${formatDuration(ride.durationMillis)} · ${LocalDistanceUnit.current.fromKm(ride.avgSpeedKmh.toFloat()).roundToInt()} ${LocalDistanceUnit.current.speed}",
-                style = RcxType.Mono.copy(fontSize = 11.sp),
+                style = RcxType.Mono.copy(fontSize = 12.sp),
                 color = c.muted,
             )
         }
@@ -422,7 +429,7 @@ internal fun RideBadge(ride: RideEntity) {
         ride.cloudState == CloudState.PHONE_ONLY -> androidx.compose.ui.res.stringResource(R.string.ride_badge_phone_only) to c.muted
         else -> androidx.compose.ui.res.stringResource(R.string.ride_badge_kept) to c.green
     }
-    Text(text, style = RcxType.MonoTiny.copy(fontSize = 9.sp), color = color, modifier = Modifier.padding(top = 4.dp))
+    Text(text, style = RcxType.MonoTiny.copy(fontSize = 12.sp), color = color, modifier = Modifier.padding(top = 4.dp))
 }
 
 /** Live numbers while a ride is recorded, or the "Location off" hint. */
@@ -433,7 +440,7 @@ private fun LiveCard(live: LiveRide?, locationOff: Boolean) {
     val res = androidx.compose.ui.res.stringResource(R.string.live_title)
     RcxSurface(Modifier.fillMaxWidth(), tier = GlassTier.HEAVY) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(res, style = RcxType.MonoTiny.copy(fontSize = 10.sp), color = c.green)
+            Text(res, style = RcxType.MonoTiny.copy(fontSize = 12.sp), color = c.green)
             if (locationOff || live == null) {
                 Text(
                     androidx.compose.ui.res.stringResource(R.string.live_location_off),

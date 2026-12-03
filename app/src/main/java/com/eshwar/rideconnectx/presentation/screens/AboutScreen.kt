@@ -1,5 +1,6 @@
 package com.eshwar.rideconnectx.presentation.screens
 
+import com.eshwar.rideconnectx.presentation.components.CappedFontScale
 import android.widget.Toast
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -179,8 +180,10 @@ private fun AppInformationCard(onVersionTap: () -> Unit) {
                 Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onVersionTap),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                VersionChip(stringResource(R.string.about_version), BuildConfig.VERSION_NAME)
-                VersionChip(stringResource(R.string.about_build), BuildConfig.VERSION_CODE.toString())
+                CappedFontScale(1.3f) {
+                    VersionChip(stringResource(R.string.about_version), BuildConfig.VERSION_NAME)
+                    VersionChip(stringResource(R.string.about_build), BuildConfig.VERSION_CODE.toString())
+                }
             }
         }
     }

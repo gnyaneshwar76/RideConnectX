@@ -120,14 +120,7 @@ class ServiceViewModel @Inject constructor(
         // Fills the tasks table on first run so the list is never blank.
         appScope.launch { repository.seedDefaultTasksIfEmpty() }
 
-        // The screen has to work with the scooter out of range, so every valid
-        // frame is cached while we do have it.
-        viewModelScope.launch {
-            bleRepository.telemetry.collect { t ->
-                if (!t.isValid) return@collect
-                repository.recordOdometer(t.odometerKm)
-            }
-        }
+        // The odometer cache is fed by RideTracker alone (M16): one frame must count once.
     }
 
     /**

@@ -22,13 +22,13 @@ object ServiceReminderRule {
     fun shouldNotify(key: String?, lastNotified: String): Boolean = key != null && key != lastNotified
 
     /** "300 days over", "120 km over", or how much is left when due soon. */
-    fun detail(status: ServiceStatus): String {
+    fun detail(status: ServiceStatus, unit: DistanceUnit = DistanceUnit.KM): String {
         val km = status.remainingKm
         val days = status.remainingDays
         return when {
-            status.isOverdue && km != null && km <= 0 -> "${-km} km over"
+            status.isOverdue && km != null && km <= 0 -> "${unit.format(-km)} over"
             status.isOverdue && days != null -> "${-days} days over"
-            km != null && days != null -> "$km km or $days days left"
+            km != null && days != null -> "${unit.format(km)} or $days days left"
             days != null -> "$days days left"
             else -> ""
         }

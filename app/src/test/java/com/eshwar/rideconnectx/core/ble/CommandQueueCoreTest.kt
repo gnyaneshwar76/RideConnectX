@@ -130,4 +130,38 @@ class CommandQueueCoreTest {
         assertEquals(Outcome.FAILED, results["b"])
         assertEquals(0, q.pending)
     }
+
+    @Test
+    fun `a write the scooter refuses in its callback is reported as failed`() {
+        val q = CommandQueueCore<String>(
+            execute = { ran += it; true },
+            onResult = { c, o -> results[c] = o },
+            now = { clock },
+            awaitsCallback = { it.startsWith("w") },
+        )
+        q.add("w1")
+        assertEquals(null, results["w1"])  // accepted by the stack is not delivered yet
+        q.completed(ok = false)
+        assertEquals(Outcome.FAILED, results["w1"])
+        q.add("w2")
+        q.completed(ok = true)
+        assertEquals(Outcome.ACCEPTED, results["w2"])
+    }
+
+    @Test
+    fun `a write whose callback never comes is settled when the queue moves on`() {
+        val q = CommandQueueCore<String>(
+            execute = { ran += it; true },
+            onResult = { c, o -> results[c] = o },
+            now = { clock },
+            awaitsCallback = { it.startsWith("w") },
+        )
+        q.add("w1")
+        clock += 2_000
+        q.add("w2")
+        assertEquals(Outcome.ACCEPTED, results["w1"])
+        assertEquals(listOf("w1", "w2"), ran)
+        q.clear()
+        assertEquals(Outcome.FAILED, results["w2"])
+    }
 }

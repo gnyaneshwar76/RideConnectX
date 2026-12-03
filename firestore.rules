@@ -11,8 +11,20 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isOwner(uid) {
+    function isSelf(uid) {
       return request.auth != null && request.auth.uid == uid;
+    }
+
+    // "Sign out all other phones": users/{uid}/meta/session.notBefore holds the sign-in time
+    // (auth_time, seconds) of the phone that asked. A phone that signed in before it is refused,
+    // even if it ignores the request. auth_time does not change when a token refreshes.
+    function signedInSince(uid) {
+      let p = /databases/$(database)/documents/users/$(uid)/meta/session;
+      return !exists(p) || request.auth.token.auth_time >= get(p).data.notBefore;
+    }
+
+    function isOwner(uid) {
+      return isSelf(uid) && signedInSince(uid);
     }
 
     // Blocks a client from rewriting createdAt or forging another user's uid.
@@ -28,21 +40,66 @@ service cloud.firestore {
         || request.resource.data.profile.createdAt == resource.data.profile.createdAt;
     }
 
-    // Size and shape limits (CHK-13). The app only ever writes these four maps;
-    // anything else, or an oversized field, is refused. Photo is a 256 px JPEG
-    // (about 30 KB, base64 under 100 000 characters); 200 000 leaves room.
+    // Size and shape limits (CHK-13, M23). The app writes exactly these keys and no others;
+    // anything else, a wrong type or an oversized value is refused, so one signed-in user can
+    // never fill their own document (1 MiB) with junk. Photo is a 256 px JPEG (about 30 KB,
+    // base64 under 100 000 characters); 200 000 leaves room.
+    function optStr(m, k, max) {
+      return !(k in m) || m[k] == null || (m[k] is string && m[k].size() <= max);
+    }
+    function optBool(m, k) { return !(k in m) || m[k] is bool; }
+    function optNum(m, k) { return !(k in m) || m[k] is number; }
+
+    function profileOk(p) {
+      return p is map
+        && p.keys().hasOnly(['name', 'email', 'photoUrl', 'loginMethod', 'createdAt', 'lastLoginAt',
+                             'riderName', 'nickname', 'location', 'photoBase64'])
+        && optStr(p, 'name', 200) && optStr(p, 'email', 320) && optStr(p, 'photoUrl', 2000)
+        && optStr(p, 'loginMethod', 20)
+        && optStr(p, 'riderName', 100) && optStr(p, 'nickname', 100) && optStr(p, 'location', 100)
+        && optStr(p, 'photoBase64', 200000)
+        && (!('createdAt' in p) || p.createdAt is timestamp)
+        && (!('lastLoginAt' in p) || p.lastLoginAt is timestamp);
+    }
+
+    function lastReadingsOk(r) {
+      return r is map
+        && r.keys().hasOnly(['odometerKm', 'tripAKm', 'tripBKm', 'fuelSegments', 'capturedAt'])
+        && optNum(r, 'odometerKm') && optNum(r, 'tripAKm') && optNum(r, 'tripBKm')
+        && optNum(r, 'fuelSegments') && optNum(r, 'capturedAt');
+    }
+
+    function scooterOk(s) {
+      return s is map
+        && s.keys().hasOnly(['vehicleId', 'vehicleName', 'colorId', 'colorName', 'lastReadings',
+                             'lastDeviceAddress', 'lastConnectedAt'])
+        && optStr(s, 'vehicleId', 50) && optStr(s, 'vehicleName', 100)
+        && optStr(s, 'colorId', 50) && optStr(s, 'colorName', 100)
+        && optStr(s, 'lastDeviceAddress', 50)
+        && (!('lastConnectedAt' in s) || s.lastConnectedAt is timestamp || s.lastConnectedAt is number)
+        && (!('lastReadings' in s) || lastReadingsOk(s.lastReadings));
+    }
+
+    // Written once by older app versions at first sign-in; the app no longer writes them, but an
+    // old document still holds them and must stay valid.
+    function settingsOk(s) {
+      return s is map && s.keys().hasOnly(['theme', 'units', 'voiceGuidance', 'autoConnect'])
+        && optStr(s, 'theme', 30) && optStr(s, 'units', 30)
+        && optBool(s, 'voiceGuidance') && optBool(s, 'autoConnect');
+    }
+    function preferencesOk(s) {
+      return s is map && s.keys().hasOnly(['mapType', 'avoidTolls', 'avoidHighways', 'notifications'])
+        && optStr(s, 'mapType', 30)
+        && optBool(s, 'avoidTolls') && optBool(s, 'avoidHighways') && optBool(s, 'notifications');
+    }
+
     function userDocShapeOk() {
       let d = request.resource.data;
       return d.keys().hasOnly(['uid', 'profile', 'settings', 'scooter', 'preferences'])
-        && (!('profile' in d) || (d.profile is map
-              && (!('photoBase64' in d.profile)
-                  || (d.profile.photoBase64 is string && d.profile.photoBase64.size() <= 200000))
-              && (!('riderName' in d.profile) || (d.profile.riderName is string && d.profile.riderName.size() <= 100))
-              && (!('nickname' in d.profile) || (d.profile.nickname is string && d.profile.nickname.size() <= 100))
-              && (!('location' in d.profile) || (d.profile.location is string && d.profile.location.size() <= 100))))
-        && (!('settings' in d) || (d.settings is map && d.settings.size() <= 30))
-        && (!('scooter' in d) || (d.scooter is map && d.scooter.size() <= 30))
-        && (!('preferences' in d) || (d.preferences is map && d.preferences.size() <= 30));
+        && (!('profile' in d) || profileOk(d.profile))
+        && (!('settings' in d) || settingsOk(d.settings))
+        && (!('scooter' in d) || scooterOk(d.scooter))
+        && (!('preferences' in d) || preferencesOk(d.preferences));
     }
 
     match /users/{uid} {
@@ -58,10 +115,21 @@ service cloud.firestore {
       // Account deletion is initiated by the user from Profile.
       allow delete: if isOwner(uid);
 
-      // Saved places are not in the app yet; kept closed until they are.
+      match /meta/session {
+        // An old phone must be able to read this to sign itself out.
+        allow read: if isSelf(uid);
+        // Only the writer's own sign-in time, and only if they proved who they are in the last 5 minutes.
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['notBefore'])
+          && request.resource.data.notBefore == request.auth.token.auth_time
+          && request.auth.token.auth_time * 1000 > request.time.toMillis() - 300000;
+        allow delete: if isOwner(uid);
+      }
+
+      // Saved places are not in the app. Nothing can be created; the owner can still read
+      // and delete (account delete clears the collection). Open create again only with a shape check.
       match /favorites/{placeId} {
         allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid) && request.resource.data.size() <= 20;
       }
 
       // Kept GPS rides: doc id must be r0..r9, so the cloud can never hold more than 10.
@@ -102,11 +170,13 @@ service cloud.firestore {
         allow delete: if isOwner(uid);
       }
 
-      // Recent sign-ins (Profile). Create-only; the app deletes all but the newest 10.
+      // Recent sign-ins (Profile). Fixed slots l0..l9 like the rides, so the account can never hold
+      // more than 10 (M23). A new sign-in takes a free slot or overwrites the oldest one.
       // No IP, location or device id: exactly these five fields, time set by the server.
       match /logins/{loginId} {
         allow read, delete: if isOwner(uid);
-        allow create: if isOwner(uid)
+        allow create, update: if isOwner(uid)
+          && loginId.matches('^l[0-9]$')
           && request.resource.data.keys().hasOnly(['time', 'method', 'device', 'android', 'app'])
           && request.resource.data.keys().hasAll(['time', 'method', 'device', 'android', 'app'])
           && request.resource.data.time == request.time
@@ -114,7 +184,6 @@ service cloud.firestore {
           && request.resource.data.device is string && request.resource.data.device.size() <= 60
           && request.resource.data.android is string && request.resource.data.android.size() <= 20
           && request.resource.data.app is string && request.resource.data.app.size() <= 30;
-        allow update: if false;
       }
     }
 

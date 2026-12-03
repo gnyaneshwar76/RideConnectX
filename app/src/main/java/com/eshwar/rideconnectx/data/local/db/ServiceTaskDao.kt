@@ -34,4 +34,8 @@ interface ServiceTaskDao {
 
     @Delete
     suspend fun delete(task: ServiceTaskEntity)
+
+    /** One owner's rows only (Delete local data). */
+    @Query("DELETE FROM service_tasks WHERE ownerId = :owner")
+    suspend fun clear(owner: String)
 }

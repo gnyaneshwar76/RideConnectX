@@ -46,6 +46,7 @@ import com.eshwar.rideconnectx.data.local.RoutePolyline
 import com.eshwar.rideconnectx.data.local.db.CloudState
 import com.eshwar.rideconnectx.data.local.db.KeepState
 import com.eshwar.rideconnectx.presentation.components.BackHeader
+import com.eshwar.rideconnectx.presentation.components.DangerButton
 import com.eshwar.rideconnectx.presentation.components.PrimaryButton
 import com.eshwar.rideconnectx.presentation.theme.LocalDistanceUnit
 import com.eshwar.rideconnectx.presentation.theme.Rcx
@@ -65,22 +66,14 @@ fun RideDetailScreen(onBack: () -> Unit, vm: RideDetailViewModel = hiltViewModel
     val ride by vm.ride.collectAsStateWithLifecycle()
     val guest by vm.isGuest.collectAsStateWithLifecycle()
     val unit = LocalDistanceUnit.current
-    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDelete by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (confirmDelete) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.ride_delete_title)) },
-            text = { Text(stringResource(R.string.ride_delete_body)) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmDelete = false; vm.delete(); onBack() }) {
-                    Text(stringResource(R.string.ride_delete_confirm), color = c.red)
-                }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) {
-                    Text(stringResource(R.string.notifs_cancel))
-                }
-            },
+        com.eshwar.rideconnectx.presentation.screens.ConfirmSheet(
+            title = stringResource(R.string.ride_delete_title),
+            body = stringResource(R.string.ride_delete_body),
+            confirmLabel = stringResource(R.string.ride_delete_confirm),
+            onDismiss = { confirmDelete = false },
+            onConfirm = { confirmDelete = false; vm.delete(); onBack() },
         )
     }
     val r = ride
@@ -97,7 +90,7 @@ fun RideDetailScreen(onBack: () -> Unit, vm: RideDetailViewModel = hiltViewModel
                 return@Column
             }
             Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 RouteCanvas(points, Modifier.fillMaxWidth().height(260.dp))
@@ -110,7 +103,7 @@ fun RideDetailScreen(onBack: () -> Unit, vm: RideDetailViewModel = hiltViewModel
                     Text(dist, style = RcxType.Wordmark.copy(fontSize = 24.sp), color = c.blue)
                     Text(
                         "${formatDuration(r.durationMillis)} · ${stringResource(R.string.live_avg)} ${unit.fromKm(r.avgSpeedKmh.toFloat()).roundToInt()} ${unit.speed} · ${stringResource(R.string.live_max)} ${unit.fromKm(r.topSpeedKmh.toFloat()).roundToInt()} ${unit.speed}",
-                        style = RcxType.Mono.copy(fontSize = 11.sp), color = c.muted,
+                        style = RcxType.Mono.copy(fontSize = 12.sp), color = c.muted,
                     )
                     RideBadge(r)
                 }
@@ -118,19 +111,24 @@ fun RideDetailScreen(onBack: () -> Unit, vm: RideDetailViewModel = hiltViewModel
                 if (r.keepState == KeepState.PENDING) {
                     val days = (((r.expiresAt ?: r.endedAt) - System.currentTimeMillis()) / DAY_MS + 1).coerceAtLeast(0)
                     Text(stringResource(R.string.ride_expiry_note), style = RcxType.BodySmall.copy(fontSize = 13.sp), color = c.text)
-                    Text(stringResource(R.string.ride_days_left, days.toInt()), style = RcxType.Mono.copy(fontSize = 11.sp), color = c.amber)
+                    Text(stringResource(R.string.ride_days_left, days.toInt()), style = RcxType.Mono.copy(fontSize = 12.sp), color = c.amber)
                     Text(
                         stringResource(if (guest) R.string.ride_keep_guest else R.string.ride_keep_signed_in),
                         style = RcxType.BodySmall.copy(fontSize = 12.sp), color = c.muted,
                     )
-                    PrimaryButton(stringResource(R.string.ride_keep), vm::keep, Modifier.fillMaxWidth())
                 } else if (r.cloudState == CloudState.PHONE_ONLY || guest) {
                     Text(
                         stringResource(if (r.cloudState == CloudState.PHONE_ONLY) R.string.ride_phone_only_full else R.string.ride_keep_guest),
                         style = RcxType.BodySmall.copy(fontSize = 12.sp), color = c.muted,
                     )
                 }
-                PrimaryButton(stringResource(R.string.ride_delete), { confirmDelete = true }, Modifier.fillMaxWidth(), secondary = true)
+            }
+            // Pinned at the bottom: Keep (while the ride can still expire) and a red Delete.
+            com.eshwar.rideconnectx.presentation.components.BottomActions {
+                if (r.keepState == KeepState.PENDING) {
+                    PrimaryButton(stringResource(R.string.ride_keep), vm::keep, Modifier.fillMaxWidth())
+                }
+                DangerButton(stringResource(R.string.ride_delete), { confirmDelete = true }, Modifier.fillMaxWidth())
             }
         }
     }

@@ -51,6 +51,12 @@ interface AuthRepository {
      */
     suspend fun ensureGuest()
 
+    /** Confirms it is the rider (Google picker, or [password]), then refuses every phone signed in before now. */
+    suspend fun signOutOtherPhones(activity: Activity, password: String? = null): AuthResult
+
+    /** Signs this phone out when another phone asked for it. Does nothing offline. */
+    suspend fun signOutIfRevoked()
+
     /** Local-only session; never reaches Firebase or Firestore. */
     suspend fun continueAsGuest(name: String): AuthResult
 

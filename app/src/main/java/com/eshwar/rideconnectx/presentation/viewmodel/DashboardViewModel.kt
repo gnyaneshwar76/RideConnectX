@@ -165,10 +165,7 @@ class DashboardViewModel @Inject constructor(
                     }
                     return@collect
                 }
-                // The Service screen has to work with the scooter out of range,
-                // so every reading is cached while the link is up — and the
-                // dashboard is the screen that is open while riding.
-                serviceRepository.recordOdometer(data.odometerKm)
+                // The odometer cache for the Service screen is fed by RideTracker alone (M16): one frame must count once.
                 _uiState.update {
                     it.copy(
                         fuelSegments = data.fuelSegments,

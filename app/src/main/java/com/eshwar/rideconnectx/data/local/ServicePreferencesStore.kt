@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -36,26 +37,29 @@ private val Context.servicePrefs: DataStore<Preferences> by preferencesDataStore
 @Singleton
 class ServicePreferencesStore @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val userPrefs: UserPreferencesStore,
 ) {
 
     /**
      * The maker's own schedule for the Access family: every 3,000 km or 3 months,
      * whichever comes first. The rider can change both.
      */
-    // Follows the connected model's ready plan; a value the rider saved still wins.
-    val defaultIntervalKm get() = com.eshwar.rideconnectx.domain.model.ModelServicePlan
-        .forFamily(com.eshwar.rideconnectx.domain.ProtocolEngine.profile.family).intervalKm
-    val defaultIntervalDays get() = com.eshwar.rideconnectx.domain.model.ModelServicePlan
-        .forFamily(com.eshwar.rideconnectx.domain.ProtocolEngine.profile.family).intervalDays
+    // Follows the rider's saved model (the connected scooter only when none is saved); a value the rider saved still wins (M20).
+    /** The ready plan for the saved model; re-emits when the model changes. */
+    val plan: Flow<com.eshwar.rideconnectx.domain.model.ModelServicePlan> =
+        userPrefs.selectedVehicleId.map {
+            com.eshwar.rideconnectx.domain.model.ModelServicePlan
+                .forVehicle(it, com.eshwar.rideconnectx.domain.ProtocolEngine.profile.family)
+        }
 
     val remindersEnabled: Flow<Boolean> =
         context.servicePrefs.data.map { it[REMINDERS_ON] ?: true }
 
     val intervalKm: Flow<Int> =
-        context.servicePrefs.data.map { it[INTERVAL_KM] ?: defaultIntervalKm }
+        combine(context.servicePrefs.data, plan) { d, p -> d[INTERVAL_KM] ?: p.intervalKm }
 
     val intervalDays: Flow<Int> =
-        context.servicePrefs.data.map { it[INTERVAL_DAYS] ?: defaultIntervalDays }
+        combine(context.servicePrefs.data, plan) { d, p -> d[INTERVAL_DAYS] ?: p.intervalDays }
 
     /** 0 means "never seen one" — the screen treats that as unknown, not as zero km. */
     val lastKnownOdometerKm: Flow<Int> =
@@ -65,12 +69,12 @@ class ServicePreferencesStore @Inject constructor(
         context.servicePrefs.edit { it[REMINDERS_ON] = enabled }
     }
 
-    /** How many km before a service is due the reminder comes: 100, 200 or 500. */
+    /** How many km before a service is due the reminder comes: 100, 200, 500 or a custom 50-2000. */
     val remindBeforeKm: Flow<Int> =
         context.servicePrefs.data.map { it[REMIND_BEFORE_KM] ?: DEFAULT_REMIND_BEFORE_KM }
 
     suspend fun setRemindBeforeKm(km: Int) {
-        context.servicePrefs.edit { it[REMIND_BEFORE_KM] = if (km in setOf(100, 200, 500)) km else DEFAULT_REMIND_BEFORE_KM }
+        context.servicePrefs.edit { it[REMIND_BEFORE_KM] = km.coerceIn(REMIND_BEFORE_RANGE_KM) }
     }
 
     suspend fun setIntervalKm(km: Int) {
@@ -164,6 +168,7 @@ class ServicePreferencesStore @Inject constructor(
         private val INTERVAL_KM = intPreferencesKey("service_interval_km")
         private val REMIND_BEFORE_KM = intPreferencesKey("service_remind_before_km")
         const val DEFAULT_REMIND_BEFORE_KM = 200
+        val REMIND_BEFORE_RANGE_KM = 50..2000
         private val INTERVAL_DAYS = intPreferencesKey("service_interval_days")
         private val LAST_ODO_KM = intPreferencesKey("last_known_odometer_km")
         private val CENTRE_STATE = stringPreferencesKey("centre_picker_state")

@@ -136,8 +136,6 @@ fun SettingsScreen(
         days != null -> stringResource(R.string.settings_service_next_days, days)
         else -> stringResource(R.string.settings_service_none)
     }
-    val shape = RoundedCornerShape(20.dp)
-
     ScreenBackdrop(photo = R.drawable.img_permissions_hero, accent = c.blue) {
         Column(
             Modifier
@@ -155,41 +153,35 @@ fun SettingsScreen(
                 state = headerList,
                 contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp),
             ) {
+                // One card per row (D2), 12 dp apart; the last one clears the dock via bottom padding.
+                item { SettingsCard { SettingsLinkRow(stringResource(R.string.settings_profile), profileSub, onClick = onProfile) } }
+                item { SettingsCard { SettingsLinkRow(stringResource(R.string.settings_my_scooter), scooterSub, onClick = onMyScooter) } }
+                item { SettingsCard { SettingsLinkRow(stringResource(R.string.service_title), serviceSub, onClick = onService) } }
+                item { SettingsCard { SettingsLinkRow(stringResource(R.string.settings_alerts), stringResource(R.string.settings_alerts_sub), onClick = onAlerts) } }
                 item {
-                    Column(Modifier.fillMaxWidth().clip(shape).cardSurface(shape).padding(vertical = 6.dp)) {
-                        SettingsLinkRow(stringResource(R.string.settings_profile), profileSub, onClick = onProfile)
-                        SettingsDivider()
-                        SettingsLinkRow(stringResource(R.string.settings_my_scooter), scooterSub, onClick = onMyScooter)
-                        SettingsDivider()
-                        SettingsLinkRow(stringResource(R.string.service_title), serviceSub, onClick = onService)
-                    }
-                }
-                item {
-                    Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(shape).cardSurface(shape).padding(vertical = 6.dp)) {
-                        SettingsLinkRow(stringResource(R.string.settings_alerts), stringResource(R.string.settings_alerts_sub), onClick = onAlerts)
-                        SettingsDivider()
+                    SettingsCard {
                         SettingsLinkRow(
                             stringResource(R.string.settings_appearance_units),
                             stringResource(R.string.settings_appearance_units_sub),
                             value = s.distanceUnit.short,
                             onClick = onAppearance,
                         )
-                        SettingsDivider()
-                        SettingsLinkRow(stringResource(R.string.settings_permissions), stringResource(R.string.settings_permissions_sub), onClick = onPermissions)
                     }
                 }
-                item {
-                    Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(shape).cardSurface(shape).padding(vertical = 6.dp)) {
-                        SettingsLinkRow(stringResource(R.string.settings_privacy_terms), stringResource(R.string.settings_privacy_terms_sub), onClick = onPrivacy)
-                        SettingsDivider()
-                        SettingsLinkRow(stringResource(R.string.settings_help), stringResource(R.string.settings_help_sub), onClick = onAbout)
-                        SettingsDivider()
-                        SettingsLinkRow(stringResource(R.string.settings_diagnostics), stringResource(R.string.settings_diagnostics_sub), onClick = onDiagnostics)
-                    }
-                }
+                item { SettingsCard { SettingsLinkRow(stringResource(R.string.settings_permissions), stringResource(R.string.settings_permissions_sub), onClick = onPermissions) } }
+                item { SettingsCard { SettingsLinkRow(stringResource(R.string.settings_privacy_terms), stringResource(R.string.settings_privacy_terms_sub), onClick = onPrivacy) } }
+                item { SettingsCard { SettingsLinkRow(stringResource(R.string.settings_help), stringResource(R.string.settings_help_sub), onClick = onAbout) } }
+                item { SettingsCard { SettingsLinkRow(stringResource(R.string.settings_diagnostics), stringResource(R.string.settings_diagnostics_sub), onClick = onDiagnostics) } }
             }
         }
     }
+}
+
+/** One settings row in its own rounded card. */
+@Composable
+private fun SettingsCard(content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(shape).cardSurface(shape).padding(vertical = 6.dp)) { content() }
 }
 
 private val iconCache = java.util.concurrent.ConcurrentHashMap<String, androidx.compose.ui.graphics.ImageBitmap>()

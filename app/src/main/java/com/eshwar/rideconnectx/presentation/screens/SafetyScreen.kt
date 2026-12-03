@@ -1,5 +1,6 @@
 package com.eshwar.rideconnectx.presentation.screens
 
+import com.eshwar.rideconnectx.presentation.components.CappedFontScale
 import com.eshwar.rideconnectx.presentation.components.safeDrawingCentred
 import com.eshwar.rideconnectx.presentation.components.contentWidth
 import com.eshwar.rideconnectx.presentation.theme.rememberAmbientTransition
@@ -160,10 +161,12 @@ fun SafetyScreen(
 
     val contactsFull by vm.contactsFull.collectAsStateWithLifecycle()
 
-    var editing by remember { mutableStateOf<EmergencyContactEntity?>(null) }
+    // Saveable (C2): rotating the phone must not close the SOS sheet or lose a contact being typed.
+    var editing by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = ContactDraftSaver) { mutableStateOf<EmergencyContactEntity?>(null) }
     var contactError by remember { mutableStateOf<ContactError?>(null) }
-    var pendingDelete by remember { mutableStateOf<EmergencyContactEntity?>(null) }
-    var showSos by remember { mutableStateOf(false) }
+    var pendingDeleteId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
+    val pendingDelete = contacts.firstOrNull { it.id == pendingDeleteId }
+    var showSos by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     // Picking from the phone lands straight in the edit sheet with both fields
     // filled, so the rider only has to confirm.
@@ -176,15 +179,6 @@ fun SafetyScreen(
             normalizedPhone = "",
         )
     }
-
-    // Android's own dialog first, exactly as Bluetooth and Location are asked
-    // for. Whatever the rider answers, the picker still opens afterwards: it
-    // works without the permission, and dead-ending someone who tapped "Don't
-    // allow" would be worse than them simply not getting caller names on the
-    // cluster, which is the only thing the permission adds.
-    val requestContacts = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { pickContact() }
 
     fun dial(number: String) {
         context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
@@ -383,7 +377,7 @@ fun SafetyScreen(
                             contact = contact,
                             onCall = { dial(contact.phone) },
                             onEdit = { contactError = null; editing = contact },
-                            onDelete = { pendingDelete = contact },
+                            onDelete = { pendingDeleteId = contact.id },
                             onMakePrimary = { vm.setPrimary(contact.id) },
                         )
                         }
@@ -413,16 +407,7 @@ fun SafetyScreen(
             if (!contactsFull) com.eshwar.rideconnectx.presentation.components.BottomActions {
                 PrimaryButton(
                     label = stringResource(R.string.safety_choose_contacts),
-                    // Android asks first; see requestContacts above.
-                    onClick = {
-                        requestContacts.launch(Manifest.permission.READ_CONTACTS)
-                    },
-                    icon = {
-                        Icon(
-                            Icons.Filled.Contacts, null,
-                            Modifier.size(18.dp), tint = androidx.compose.material3.LocalContentColor.current,
-                        )
-                    },
+                    onClick = { pickContact() },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 PrimaryButton(
@@ -435,12 +420,6 @@ fun SafetyScreen(
                         )
                     },
                     secondary = true,
-                    icon = {
-                        Icon(
-                            Icons.Filled.Add, null,
-                            Modifier.size(18.dp), tint = c.blue,
-                        )
-                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -496,14 +475,26 @@ fun SafetyScreen(
     pendingDelete?.let { contact ->
         ConfirmDeleteContactSheet(
             contact = contact,
-            onDismiss = { pendingDelete = null },
+            onDismiss = { pendingDeleteId = null },
             onConfirm = {
                 vm.delete(contact)
-                pendingDelete = null
+                pendingDeleteId = null
             },
         )
     }
 }
+
+/** Keeps the open contact sheet's contact across rotation: only the three fields the sheet uses. */
+private val ContactDraftSaver = androidx.compose.runtime.saveable.listSaver<EmergencyContactEntity?, Any>(
+    save = { e -> if (e == null) emptyList() else listOf(e.id, e.name, e.phone) },
+    restore = {
+        if (it.isEmpty()) null
+        else EmergencyContactEntity(
+            id = it[0] as Long, ownerId = OwnerScope.DRAFT,
+            name = it[1] as String, phone = it[2] as String, normalizedPhone = "",
+        )
+    },
+)
 
 /** India's single emergency number. Dialled, never called automatically. */
 private const val EMERGENCY_NUMBER = "112"
@@ -589,17 +580,20 @@ private fun EmergencyCard(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    stringResource(R.string.safety_sos),
-                    style = RcxType.Headline.copy(fontSize = 34.sp, fontWeight = FontWeight.Bold),
-                    color = Color.White,
-                )
-                Text(
-                    "HOLD FOR HELP",
-                    style = RcxType.MonoTiny.copy(fontSize = 8.sp),
-                    color = Color.White.copy(alpha = 0.8f),
-                )
+            // The circle is a fixed size, so its text cannot follow the font scale.
+            CappedFontScale(1f) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        stringResource(R.string.safety_sos),
+                        style = RcxType.Headline.copy(fontSize = 34.sp, fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                    )
+                    Text(
+                        "HOLD FOR HELP",
+                        style = RcxType.MonoTiny.copy(fontSize = 12.sp),
+                        color = Color.White.copy(alpha = 0.8f),
+                    )
+                }
             }
         }
 
@@ -734,7 +728,7 @@ private fun SosSheet(
                         )
                         Text(
                             stringResource(R.string.safety_approx_location),
-                            style = RcxType.BodySmall.copy(fontSize = 11.sp),
+                            style = RcxType.BodySmall.copy(fontSize = 12.sp),
                             color = c.amber,
                         )
                     }
@@ -956,7 +950,7 @@ private fun AccidentInformationCard(onRead: () -> Unit) {
                     ) {
                         Text(
                             "${index + 1}",
-                            style = RcxType.Mono.copy(fontSize = 10.sp),
+                            style = RcxType.Mono.copy(fontSize = 12.sp),
                             color = c.amber,
                         )
                     }
@@ -969,7 +963,7 @@ private fun AccidentInformationCard(onRead: () -> Unit) {
             }
             Text(
                 stringResource(R.string.safety_medical_disclaimer, EMERGENCY_NUMBER),
-                style = RcxType.BodySmall.copy(fontSize = 11.sp),
+                style = RcxType.BodySmall.copy(fontSize = 12.sp),
                 color = c.muted.copy(alpha = 0.7f),
             )
         }
@@ -1029,7 +1023,7 @@ private fun ContactRow(
                     if (contact.isPrimary) {
                         Text(
                             stringResource(R.string.safety_sos),
-                            style = RcxType.MonoTiny.copy(fontSize = 8.sp),
+                            style = RcxType.MonoTiny.copy(fontSize = 12.sp),
                             color = c.red,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))

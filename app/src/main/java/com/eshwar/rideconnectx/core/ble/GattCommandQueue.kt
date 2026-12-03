@@ -84,6 +84,8 @@ class CommandQueueCore<C : Any>(
     private val now: () -> Long = { System.currentTimeMillis() },
     private val stuckMs: Long = 1_000L,
     private val maxAttempts: Int = 3,
+    /** True for a command whose real result only comes in its callback (a write with response). */
+    private val awaitsCallback: (C) -> Boolean = { false },
 ) {
     enum class Outcome { ACCEPTED, SUPERSEDED, FAILED }
 
@@ -92,6 +94,8 @@ class CommandQueueCore<C : Any>(
     private val queue = ArrayDeque<Entry<C>>()
     private var busy = false
     private var startedAt = 0L
+    /** Accepted by the stack, waiting for its callback to say what really happened. */
+    private var inFlight: C? = null
 
     val pending: Int @Synchronized get() = queue.size
 
@@ -109,19 +113,32 @@ class CommandQueueCore<C : Any>(
             }
         }
         queue.addLast(Entry(cmd))
-        if (busy && now() - startedAt > stuckMs) busy = false
+        if (busy && now() - startedAt > stuckMs) {
+            busy = false
+            // No callback in time: the stack took it, which is all we know.
+            settleInFlight(Outcome.ACCEPTED)
+        }
         pump()
     }
 
+    /** [ok] false: the callback reported a failure status. */
     @Synchronized
-    fun completed() {
+    fun completed(ok: Boolean = true) {
         busy = false
+        settleInFlight(if (ok) Outcome.ACCEPTED else Outcome.FAILED)
         pump()
+    }
+
+    private fun settleInFlight(outcome: Outcome) {
+        val c = inFlight ?: return
+        inFlight = null
+        onResult(c, outcome)
     }
 
     @Synchronized
     fun clear() {
         busy = false
+        settleInFlight(Outcome.FAILED)
         val dropped = queue.toList()
         queue.clear()
         dropped.forEach { onResult(it.cmd, Outcome.FAILED) }
@@ -134,7 +151,7 @@ class CommandQueueCore<C : Any>(
             startedAt = now()
             val ok = try { execute(e.cmd) } catch (_: Exception) { false }
             if (ok) {
-                onResult(e.cmd, Outcome.ACCEPTED)
+                if (awaitsCallback(e.cmd)) inFlight = e.cmd else onResult(e.cmd, Outcome.ACCEPTED)
                 return
             }
             busy = false
@@ -172,6 +189,9 @@ class GattCommandQueue {
             if (c is GattCommand.WriteCharacteristic && c.value.getOrNull(1) == NAVIGATION) NAVIGATION else null
         },
         retryable = { it is GattCommand.WriteCharacteristic },
+        awaitsCallback = {
+            it is GattCommand.WriteCharacteristic && it.writeType == BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        },
         onResult = { c, outcome ->
             val ok = outcome != CommandQueueCore.Outcome.FAILED
             if (c is GattCommand.WriteCharacteristic) c.result?.complete(ok)
@@ -192,9 +212,9 @@ class GattCommandQueue {
         core.add(command)
     }
 
-    fun onCommandCompleted(gatt: BluetoothGatt?) {
+    fun onCommandCompleted(gatt: BluetoothGatt?, ok: Boolean = true) {
         if (gatt != null) this.gatt = gatt
-        core.completed()
+        core.completed(ok)
     }
 
     fun clear() {

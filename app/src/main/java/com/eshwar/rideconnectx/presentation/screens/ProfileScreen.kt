@@ -90,6 +90,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.eshwar.rideconnectx.core.util.AppPermissions
 import com.eshwar.rideconnectx.presentation.components.BackHeader
 import com.eshwar.rideconnectx.presentation.components.BottomActions
+import com.eshwar.rideconnectx.presentation.components.DangerButton
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -133,6 +134,20 @@ fun ProfileScreen(
     val connection by vm.connectionState.collectAsStateWithLifecycle()
     val recentSignIns by vm.recentSignIns.collectAsStateWithLifecycle()
 
+    // Screen lock first (fingerprint or PIN), then the sheet, then Google or password again.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var confirmSignOutOthers by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val lockCheck = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { if (it.resultCode == android.app.Activity.RESULT_OK) confirmSignOutOthers = true }
+    val askSignOutOthers = {
+        @Suppress("DEPRECATION")
+        val lock = context.getSystemService(android.app.KeyguardManager::class.java)
+            ?.createConfirmDeviceCredentialIntent("Confirm it is you", null)
+        // A phone with no screen lock still has to pass Google or the password.
+        if (lock != null) lockCheck.launch(lock) else confirmSignOutOthers = true
+    }
+
     var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showPhotoViewer by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val photoVersion by vm.photoVersion.collectAsStateWithLifecycle()
@@ -143,13 +158,6 @@ fun ProfileScreen(
     ) { vm.onPhotoPicked(it) }
 
     // Same standard dialog the rest of the app uses.
-    val requestPhotos = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        pickPhoto.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-        )
-    }
     var confirmMigrate by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var confirmSignOut by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var confirmDelete by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -216,7 +224,8 @@ fun ProfileScreen(
                         if (com.eshwar.rideconnectx.BuildConfig.CLOUD_ENABLED) SettingsDivider()
                         SettingsLinkRow(
                             title = "Delete local data",
-                            subtitle = "Rides, notifications, service records, contacts, ride log and photo",
+                            subtitle = if (account.isGuest) "Rides, notifications, service records, contacts and photo"
+                            else "This account's rides, service records and contacts on this phone, then sign out",
                             accent = c.red,
                             chevron = false,
                             onClick = { confirmDelete = true },
@@ -226,7 +235,7 @@ fun ProfileScreen(
 
                 // So the rider can spot a sign-in that was not them.
                 if (!account.isGuest && com.eshwar.rideconnectx.BuildConfig.CLOUD_ENABLED) item {
-                    RecentSignIns(recentSignIns)
+                    RecentSignIns(recentSignIns, onSignOutOthers = askSignOutOthers)
                 }
             }
 
@@ -255,7 +264,7 @@ fun ProfileScreen(
             version = photoVersion,
             onChange = {
                 showPhotoViewer = false
-                requestPhotos.launch(AppPermissions.photos.manifest.toTypedArray())
+                pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             },
             onRemove = {
                 showPhotoViewer = false
@@ -294,6 +303,38 @@ fun ProfileScreen(
         )
     }
 
+    if (confirmSignOutOthers) {
+        val needsPassword = account.method == com.eshwar.rideconnectx.domain.model.LoginMethod.EMAIL
+        var password by remember { mutableStateOf("") }
+        val activity = context as android.app.Activity
+        ConfirmSheet(
+            title = "Sign out all other phones?",
+            body = "Every other phone loses access to your account and signs out when it next opens the app. " +
+                "What is already saved on that phone stays there. Firebase cannot sign out just one phone.",
+            confirmLabel = "Sign out",
+            onDismiss = { confirmSignOutOthers = false },
+            onConfirm = {
+                if (needsPassword && password.isEmpty()) return@ConfirmSheet
+                confirmSignOutOthers = false
+                vm.signOutOtherPhones(activity, password.takeIf { needsPassword }) {
+                    android.widget.Toast.makeText(activity, it, android.widget.Toast.LENGTH_LONG).show()
+                }
+            },
+            extra = if (needsPassword) {
+                {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else null,
+        )
+    }
+
     if (confirmMigrate) {
         ConfirmSheet(
             title = if (account.isGuest) "Save to an account?" else "Move to another account?",
@@ -326,7 +367,10 @@ fun ProfileScreen(
                     "session. Your rides and settings stay on the device."
             else
                 "You will be returned to sign in. Your profile is safe in your " +
-                    "account and comes back when you sign in again.",
+                    "account and comes back when you sign in again.\n\n" +
+                    // D11: SOS contacts belong to the account and live only on this phone.
+                    "Your SOS contacts are removed from this phone while you are signed out, " +
+                    "so SOS will have nobody to call. They come back when you sign in to this account again.",
             confirmLabel = "Sign out",
             destructive = false,
             onDismiss = { confirmSignOut = false },
@@ -340,14 +384,22 @@ fun ProfileScreen(
     if (confirmDelete) {
         ConfirmSheet(
             title = "Delete local data?",
-            body = "Removes ride history, notifications, service records and " +
-                "emergency contacts from this phone, and forgets the paired " +
-                "vehicle. Your account is not deleted.",
+            body = if (account.isGuest)
+                "Removes the guest ride history, notifications, service records and emergency contacts " +
+                    "from this phone, and forgets the paired vehicle. Nothing is saved anywhere else, " +
+                    "so it cannot be brought back."
+            else
+                "Removes this account's ride history, notifications, service records and emergency " +
+                    "contacts from this phone, forgets the paired vehicle and signs you out. Service " +
+                    "records and emergency contacts are kept only on this phone, so they are gone for " +
+                    "good. Your profile and up to 10 kept rides come back when you sign in again. " +
+                    "Your account is not deleted.",
             confirmLabel = "Delete",
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
-                vm.deleteLocalData { }
+                val wasGuest = account.isGuest   // read now: the session changes while it runs
+                vm.deleteLocalData { if (!wasGuest) onSignedOut() }
             },
         )
     }
@@ -449,7 +501,10 @@ private fun ProfileCard(
 }
 
 @Composable
-private fun RecentSignIns(result: Result<List<com.eshwar.rideconnectx.domain.model.LoginEntry>>?) {
+private fun RecentSignIns(
+    result: Result<List<com.eshwar.rideconnectx.domain.model.LoginEntry>>?,
+    onSignOutOthers: () -> Unit,
+) {
     SettingsGroup("Recent sign-ins", Icons.Filled.History) {
         val list = result?.getOrNull()
         when {
@@ -469,11 +524,18 @@ private fun RecentSignIns(result: Result<List<com.eshwar.rideconnectx.domain.mod
                         title = e.device.ifBlank { "Unknown phone" },
                         subtitle = "$time · ${com.eshwar.rideconnectx.domain.model.LoginHistory.methodLabel(e.method)} · " +
                             "Android ${e.android} · app ${e.app}",
-                        chevron = false,
+                        onClick = onSignOutOthers,
                     )
                 }
             }
         }
+        SettingsDivider()
+        SettingsLinkRow(
+            title = "Sign out all other phones",
+            subtitle = "They lose access to your account. This phone stays signed in.",
+            accent = Rcx.colors.red,
+            onClick = onSignOutOthers,
+        )
         SettingsDivider()
         SettingsLinkRow(
             title = "Don't recognise one?",
@@ -562,24 +624,19 @@ private fun PhotoViewer(
                     RiderAvatar(name = name, size = side, ring = false, version = version)
                 }
             }
-            // The buttons are pinned and stacked; on a short screen they scroll inside their own area.
+            // Pinned: two rows of two (Change, Edit / Rotate, Remove). From font 1.3, or a
+            // long label, the pairs stack; on a short screen the area scrolls (D5).
             val maxBar = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.55f).dp
-            BottomActions(Modifier.heightIn(max = maxBar).verticalScroll(rememberScrollState())) {
-                PrimaryButton(
-                    label = stringResource(R.string.profile_change_photo),
-                    onClick = onChange,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            val full = Modifier.fillMaxWidth()
+            Column(Modifier.heightIn(max = maxBar).verticalScroll(rememberScrollState())) {
                 // Edit the picture already set (N17): re-frame it, or turn it.
-                if (hasPhoto) {
-                    PrimaryButton(label = stringResource(R.string.profile_photo_edit), onClick = onEdit, secondary = true, modifier = Modifier.fillMaxWidth())
-                    PrimaryButton(label = stringResource(R.string.profile_photo_rotate), onClick = onRotate, secondary = true, modifier = Modifier.fillMaxWidth())
-                    PrimaryButton(
-                        label = stringResource(R.string.profile_remove_photo),
-                        onClick = onRemove,
-                        secondary = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                BottomActions {
+                    PrimaryButton(label = stringResource(R.string.profile_change_photo), onClick = onChange, modifier = full)
+                    if (hasPhoto) PrimaryButton(label = stringResource(R.string.profile_photo_edit), onClick = onEdit, secondary = true, modifier = full)
+                }
+                if (hasPhoto) BottomActions {
+                    PrimaryButton(label = stringResource(R.string.profile_photo_rotate), onClick = onRotate, secondary = true, modifier = full)
+                    DangerButton(label = stringResource(R.string.profile_remove_photo), onClick = onRemove, modifier = full)
                 }
             }
         }

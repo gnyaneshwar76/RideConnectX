@@ -162,6 +162,11 @@ class FirebaseAuthDataSource @Inject constructor(
         }.getOrElse { AuthResult.Failure(it.toAuthError()) }
     }
 
+    /** When this phone last proved who it is, in seconds (the token's auth_time). */
+    suspend fun authTimeSeconds(forceRefresh: Boolean): Long? = runCatching {
+        auth.currentUser?.getIdToken(forceRefresh)?.await()?.authTimestamp
+    }.getOrNull()
+
     suspend fun reauthenticateWithPassword(password: String): AuthResult {
         if (!isConfigured) return AuthResult.Failure(AuthError.CloudNotConfigured)
         val user = auth.currentUser
@@ -248,7 +253,7 @@ class FirebaseAuthDataSource @Inject constructor(
     private suspend fun requireVerified(user: FirebaseUser): AuthResult {
         // A resend inside Firebase's rate limit fails; the earlier link still works.
         runCatching { user.sendEmailVerification().await() }
-            .onFailure { android.util.Log.w("RCX-Auth", "Verification email not sent", it) }
+            .onFailure { android.util.Log.w("RCX-Auth", "Verification email not sent (${it.javaClass.simpleName})") }
         val email = user.email.orEmpty()
         auth.signOut()
         return AuthResult.Failure(AuthError.EmailNotVerified(email))

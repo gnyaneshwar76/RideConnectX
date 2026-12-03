@@ -78,7 +78,7 @@ private val DockHeight = 64.dp
 private val DockMargin = 12.dp
 
 /** Landscape is short: the dock is slimmer there and shows icons only. */
-private val DockHeightLandscape = 44.dp
+private val DockHeightLandscape = 48.dp
 private val DockMarginLandscape = 4.dp
 
 /** Space the five top-level screens keep free at the bottom so the dock never hides content. */

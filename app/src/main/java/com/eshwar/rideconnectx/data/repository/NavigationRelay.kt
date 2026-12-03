@@ -76,6 +76,7 @@ class NavigationRelay @Inject constructor(
      */
     private sealed interface Update {
         object Turn : Update
+        object Stop : Update
         data class Reroute(val what: String) : Update
         data class Fix(val fix: GpsCountdown.Fix) : Update
         object Tick : Update
@@ -95,7 +96,11 @@ class NavigationRelay @Inject constructor(
         if (!connected) {
             idleLink()
         } else if (_state.value is NavState.Active) {
+            lastPacket = null // a new link has not seen the last frame: send it again
+            lastFrameKey = null
             resumeLink()
+        } else {
+            clearCluster() // a swipe-away while off the link left the old arrow on the cluster
         }
     }
 
@@ -324,6 +329,7 @@ class NavigationRelay @Inject constructor(
     init {
         appScope.launch {
             for (u in updates) when (u) {
+                Update.Stop -> stopNow()
                 Update.Turn -> newestTurn.getAndSet(null)?.let { onManeuver(it) }
                 is Update.Reroute -> onReroute(u.what)
                 is Update.Fix -> {
@@ -382,7 +388,13 @@ class NavigationRelay @Inject constructor(
         return remainingMetres() in 1..ARRIVAL_METRES
     }
 
+    /** Ordered behind any turn already queued, so a late turn cannot restart a stopped session. Safe from any thread. */
     fun stop() {
+        newestTurn.set(null)
+        updates.trySend(Update.Stop)
+    }
+
+    private fun stopNow() {
         watchdog?.cancel()
         if (_state.value !is NavState.Inactive) {
             rideLog.sessionEnd()

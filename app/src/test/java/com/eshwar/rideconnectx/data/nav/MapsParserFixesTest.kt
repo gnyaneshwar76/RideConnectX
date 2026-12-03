@@ -88,4 +88,12 @@ class MapsParserFixesTest {
         assertEquals(ProtocolEngine.Maneuver.STRAIGHT, m.maneuverId)
         assertEquals("Madina Cir onto Left Ring Rd", m.instruction)
     }
+
+    @Test fun thousandsSeparatorIsNotADecimal() {
+        assertEquals(1_234_000, MapsNotificationParser.distanceToMetres("1,234 km"))
+        assertEquals(2_180_000, MapsNotificationParser.distanceToMetres("2,180 km"))
+        assertEquals(1_500, MapsNotificationParser.distanceToMetres("1,5 km"))
+        assertEquals(500, MapsNotificationParser.distanceToMetres("0,500 km"))
+        assertEquals(1_200, MapsNotificationParser.distanceToMetres("1.2 km"))
+    }
 }

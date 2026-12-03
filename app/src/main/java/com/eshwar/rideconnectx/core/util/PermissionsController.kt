@@ -123,49 +123,8 @@ object AppPermissions {
      */
     val essential = listOf(notifications, bluetooth, location)
 
-    /**
-     * Emergency contacts, and putting a caller's name on the cluster.
-     *
-     * Requested at the moment the rider taps "Choose from contacts", so the
-     * system dialog is the answer to their own tap rather than a prompt out of
-     * nowhere during setup.
-     */
-    val contacts = AppPermission(
-        id = "contacts",
-        label = R.string.perm_contacts,
-        description = R.string.perm_contacts_desc,
-        manifest = listOf(Manifest.permission.READ_CONTACTS),
-        required = false,
-        why = R.string.perm_contacts_why,
-    )
-
-    /**
-     * The rider's profile picture.
-     *
-     * On Android 14+ the pair of media permissions is what produces the
-     * three-way dialog — Allow all / Select photos / Don't allow. Asking for
-     * `READ_MEDIA_IMAGES` alone gets an all-or-nothing prompt, which is the
-     * one thing the rider explicitly did not want.
-     */
-    val photos = AppPermission(
-        id = "photos",
-        label = R.string.perm_photos,
-        description = R.string.perm_photos_desc,
-        manifest = when {
-            Build.VERSION.SDK_INT >= 34 -> listOf(
-                Manifest.permission.READ_MEDIA_IMAGES,
-                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
-            )
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
-                listOf(Manifest.permission.READ_MEDIA_IMAGES)
-            else -> listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-        },
-        required = false,
-        why = R.string.perm_photos_why,
-    )
-
     /** Asked for later, in context, or from the permission details screen. */
-    val optional = listOf(contacts, photos, phoneSignal)
+    val optional = listOf(phoneSignal)
 
     val all = essential + optional
 

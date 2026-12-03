@@ -39,6 +39,9 @@ class LinkRulesTest {
         assertEquals(6_000L, ReconnectPolicy.nextDelay(3_000))
         assertEquals(15_000L, ReconnectPolicy.nextDelay(12_000))
         assertEquals(15_000L, ReconnectPolicy.nextDelay(15_000))
+        // M11: after about 5 minutes of failing, fewer radio wake-ups.
+        assertEquals(15_000L, ReconnectPolicy.nextDelay(15_000, failedTries = 19))
+        assertEquals(30_000L, ReconnectPolicy.nextDelay(15_000, failedTries = 20))
     }
 
     @Test
@@ -149,6 +152,6 @@ class ReconnectScheduleTest {
         assertTrue(AttemptRules.isStuck(pending = true, linked = false))
         assertFalse(AttemptRules.isStuck(pending = true, linked = true))
         assertFalse(AttemptRules.isStuck(pending = false, linked = false))
-        assertTrue(AttemptRules.MOTORCYCLE_CONNECT_TIMEOUT_MS < 30_000L)
+        assertTrue(AttemptRules.CONNECT_TIMEOUT_MS < 30_000L)
     }
 }

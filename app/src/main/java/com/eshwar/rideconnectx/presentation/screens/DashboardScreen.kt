@@ -1,5 +1,6 @@
 package com.eshwar.rideconnectx.presentation.screens
 
+import com.eshwar.rideconnectx.presentation.components.CappedFontScale
 import com.eshwar.rideconnectx.presentation.components.safeDrawingCentred
 import com.eshwar.rideconnectx.presentation.components.contentWidth
 import com.eshwar.rideconnectx.presentation.theme.RollingText
@@ -320,11 +321,13 @@ private fun HeaderIconButton(
                     .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    if (badge > 9) "9+" else badge.toString(),
-                    style = RcxType.Mono.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                    color = Color.White,
-                )
+                CappedFontScale(1f) {
+                    Text(
+                        if (badge > 9) "9+" else badge.toString(),
+                        style = RcxType.Mono.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                    )
+                }
             }
         }
     }

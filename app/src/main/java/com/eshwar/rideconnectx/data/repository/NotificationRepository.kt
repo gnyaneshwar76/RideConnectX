@@ -125,6 +125,10 @@ class NotificationRepository @Inject constructor(
         const val EXTRA_KIND = "rcx_notification_kind"
         const val KEEP_NEWEST = 500
 
+        /** The cutoff rule the DAO's prune query applies: older than midnight goes, except an unread service reminder (M19). */
+        fun isPrunable(kind: NotificationKind, unread: Boolean, createdAt: Long, cutoff: Long): Boolean =
+            createdAt < cutoff && !(kind == NotificationKind.SERVICE && unread)
+
         /** Local midnight at the start of [now]'s day, in epoch millis (java.time, so DST and zone changes are safe). */
         fun startOfToday(now: Long = System.currentTimeMillis(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Long =
             java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()

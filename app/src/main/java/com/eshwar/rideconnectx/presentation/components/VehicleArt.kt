@@ -72,7 +72,7 @@ private class Art(canvas: Size) {
  */
 private val Vehicle.photoRes: Int?
     get() = when (id) {
-        "access_125" -> R.drawable.img_vehicle_access_125
+        "access_125", "access" -> R.drawable.img_vehicle_access_125
         "burgman_street_125ex" -> R.drawable.img_vehicle_burgman_street
         "avenis_125" -> R.drawable.img_vehicle_avenis_125
         "gixxer_250" -> R.drawable.img_vehicle_gixxer_250

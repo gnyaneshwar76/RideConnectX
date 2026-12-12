@@ -99,7 +99,7 @@ The app recognises the dashboard from its Bluetooth name and picks the matching 
 You need Android 9 or newer, Google Maps and a compatible Bluetooth dashboard. You can explore most of the app without a bike.
 
 1. On your phone, open [**Releases**](https://github.com/gnyaneshwar76/RideConnectX/releases/latest) and download the `.apk` file.
-2. Open it and allow installs from your browser when Android asks.
+2. Open it and allow installs from your browser when Android asks. Android shows a caution for every app from outside a store.
 3. Open RideConnectX, tap **Start** and allow the permissions it asks for.
 4. To give **Notification access** on Android 13 or newer, first open *App info → ⋮ → Allow restricted settings*. Android asks this of every app installed outside a store.
 5. Pair your dashboard and start a route in Google Maps.

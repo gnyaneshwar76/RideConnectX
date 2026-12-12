@@ -3,6 +3,12 @@
 ## 1. Install
 Download the `.apk` from [Releases](https://github.com/gnyaneshwar76/RideConnectX/releases/latest) and open it. Allow installs from your browser when Android asks.
 
+**"App blocked to protect your device"?** In some countries Google Play Protect stops downloaded apps that can read notifications, whoever made them. RideConnectX needs that access to show turns and callers. You can install the same file from a computer with [Android platform tools](https://developer.android.com/tools/releases/platform-tools) and USB debugging:
+
+```
+adb install RideConnectX-v1.1.0.apk
+```
+
 ## 2. First start
 Tap **Start** and allow the permissions:
 

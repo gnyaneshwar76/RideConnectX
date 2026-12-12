@@ -32,58 +32,16 @@ without Firebase (no sign-in or cloud profile; BLE, navigation and local data wo
 The version is set in `app/build.gradle.kts` (`versionName`, `versionCode`). Raise
 `versionCode` by 1 for every APK that must install over the previous one.
 
-## Release signing (owner)
-The release key is the owner's own keystore, kept outside the repo. Its password is
-never written in any file. Gradle does not sign the release; the script does.
-
-Run from the repo root, then type the key password when asked:
+## Release signing
+The release key and its password stay outside the repository. Gradle builds an unsigned APK and a script signs it.
 ```
-powershell -ExecutionPolicy Bypass -File tools\build-release.ps1
+powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -KeyStore your.jks -KeyAlias yourname
 ```
-Output: `app/build/outputs/apk/release/RideConnectX-v<version>.apk` and
-`RideConnectX-v<version>.apk.sha256` (the name follows `versionName`). For the tester
-build (`versionName` 1.0.0-tester, versionCode 3) that is `RideConnectX-v1.0.0-tester.apk`.
-The published 1.0.0 APK (versionCode 2) is not rebuilt by this. The script prints the signer certificate at the end.
+Output: `app/build/outputs/apk/release/RideConnectX-v<version>.apk` and its `.sha256` file.
 
-What the script does:
-- Runs `assembleRelease`, then `apksigner` from the newest Android build-tools.
-- Asks for the password with a hidden prompt, puts it in an environment variable of
-  its own process only after Gradle is done, and clears it at the end, also on errors.
-- Options: `-KeyStore <path>` (default `..\RideConnectX-keys\rideconnectx-release.jks`
-  next to the repo folder), `-KeyAlias` (default `rideconnectx`).
+Make your own key with:
+```
+keytool -genkeypair -v -keystore your.jks -alias yourname -keyalg RSA -keysize 2048 -validity 10000
+```
 
-### Key rotation (why the old phone keeps its data)
-Builds up to 0.9.0 were signed with the Android debug key
-(`~/.android/debug.keystore`, alias `androiddebugkey`). Android only updates an app in
-place if the new APK is signed by the same key, or by a key the old key has approved.
-The script uses APK Signature Scheme v3 key rotation:
-- On the first run it creates `rideconnectx-lineage.bin` next to the keystore with
-  `apksigner rotate` (debug key -> release key). The file holds only public
-  certificates and signatures, no private key. It stays out of git.
-- Every APK is signed by both keys with `--lineage` and `--rotation-min-sdk-version 28`,
-  so every supported Android version (9+) sees the release key.
-- A phone with the debug-signed 0.9.0 updates with no uninstall and keeps its data.
-  A fresh install just sees the release key. Proven on the emulator with a throwaway key.
-- After that update, a debug-signed build (debug, smooth) can no longer be installed
-  over it: Android does not let the key go back. Install release builds only, or
-  uninstall first (this deletes the app data).
-- The debug keystore on this laptop is needed to sign. If it is lost, the lineage file
-  still lets new APKs update phones that already have 1.0.0, but not older ones.
-
-### Back up the key
-Copy these to a USB stick (and a second place), never to git or a cloud chat:
-- `rideconnectx-release.jks`
-- `rideconnectx-lineage.bin`
-- `~/.android/debug.keystore`
-Write the password on paper and keep it apart from the stick. If the release key or
-its password is lost, no future version can update the installed app.
-
-### Never commit
-`keystore.properties`, `*.jks`, `*.keystore`, `google-services.json`. The build does
-not read `keystore.properties` any more; do not create one with a password in it.
-
-### Your own fork
-Make your own key with
-`keytool -genkeypair -v -keystore your.jks -alias yourname -keyalg RSA -keysize 2048 -validity 10000`
-and run the script with `-KeyStore your.jks -KeyAlias yourname`. If you have no
-debug-signed installs to carry over, the debug signer in the lineage does no harm.
+**Never commit** `*.jks`, `*.keystore`, `keystore.properties` or `google-services.json`.

@@ -9,3 +9,11 @@ local.properties
 .DS_Store
 .idea/
 .kotlin/
+
+# Secrets and release output: never commit
+google-services.json
+keystore.properties
+*.jks
+*.keystore
+*.apk
+*.aab

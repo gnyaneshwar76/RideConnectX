@@ -544,7 +544,7 @@
     <string name="settings_help">Help and about</string>
     <string name="settings_help_sub">Report a problem, version, licences</string>
     <string name="settings_diagnostics">Diagnostics</string>
-    <string name="settings_diagnostics_sub">For testers</string>
+    <string name="settings_diagnostics_sub">Ride recording</string>
     <string name="settings_units_choice_sub">Distances shown in %1$s</string>
     <!-- Diagnostics page (was "Ride testing") -->
     <string name="diag_recorder">Ride recorder</string>
@@ -552,7 +552,7 @@
     <string name="diag_countdown">Live metre countdown</string>
     <string name="diag_countdown_sub">Phone GPS counts the metres down between Maps updates (takes effect on the next route)</string>
     <string name="diag_share">Share ride log</string>
-    <string name="diag_share_sub">Send the recording to yourself or a tester. It contains caller/sender names and destinations</string>
+    <string name="diag_share_sub">Send the recording to yourself or the developer. It contains caller/sender names and destinations</string>
     <string name="diag_clear">Clear ride log</string>
     <string name="diag_clear_sub">Delete the recording from this phone</string>
     <string name="diag_nothing">Nothing recorded yet</string>
@@ -678,7 +678,7 @@
     <string name="help_copyright">© 2026 RideConnectX</string>
     <string name="help_dev_on">Connection details are now shown.</string>
     <!-- Diagnostics page -->
-    <string name="diag_explain">Tools for testers: record a ride to check which turns were sent to your scooter. Nothing here is needed for normal riding.</string>
+    <string name="diag_explain">Record a ride to check which turns were sent to your scooter. Nothing here is needed for normal riding.</string>
     <!-- Small messages -->
     <string name="nav_no_maps">Google Maps is not installed and no browser was found.</string>
     <string name="signin_welcome">Welcome</string>

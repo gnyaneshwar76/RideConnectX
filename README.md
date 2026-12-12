@@ -89,7 +89,8 @@ The app recognises the dashboard from its Bluetooth name and picks the matching 
 
 <p align="center"><img src="docs/diagrams/privacy.png" alt="Guests keep everything on the phone; signed-in users back up profile and kept rides" width="640"></p>
 
-- Only a **name** goes to the dashboard. Message text is never sent or saved.
+- Only a **name** goes to the dashboard, never the message.
+- A short message preview (up to 60 characters) stays on the phone and is deleted every night. You can switch it off. It is never uploaded.
 - **Guests upload nothing.** Cloud backup happens only after you sign in.
 - Finding a nearby service centre sends your position rounded to about 1 km.
 - Full details: [Privacy policy](docs/PRIVACY-POLICY.md).

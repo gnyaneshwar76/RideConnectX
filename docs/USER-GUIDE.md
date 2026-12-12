@@ -4,7 +4,7 @@
 Download the `.apk` from [Releases](https://github.com/gnyaneshwar76/RideConnectX/releases/latest) and open it. Allow installs from your browser when Android asks.
 
 ## 2. First start
-Tap **Get started** and allow the permissions:
+Tap **Start** and allow the permissions:
 
 | Permission | Why |
 |---|---|

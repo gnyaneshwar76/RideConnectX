@@ -100,7 +100,7 @@ You need Android 9 or newer, Google Maps and a compatible Bluetooth dashboard. Y
 
 1. On your phone, open [**Releases**](https://github.com/gnyaneshwar76/RideConnectX/releases/latest) and download the `.apk` file.
 2. Open it and allow installs from your browser when Android asks.
-3. Open RideConnectX, tap **Get started** and allow the permissions it asks for.
+3. Open RideConnectX, tap **Start** and allow the permissions it asks for.
 4. To give **Notification access** on Android 13 or newer, first open *App info → ⋮ → Allow restricted settings*. Android asks this of every app installed outside a store.
 5. Pair your dashboard and start a route in Google Maps.
 

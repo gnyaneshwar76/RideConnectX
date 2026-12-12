@@ -20,10 +20,10 @@ Turn-by-turn directions, call and message alerts and live ride stats on a Blueto
 ---
 
 <p align="center">
-<img src="docs/screenshots/home.png" alt="Home screen with odometer, fuel and trip readings" width="200">
-<img src="docs/screenshots/navigate.png" alt="Navigation screen showing the next turn" width="200">
-<img src="docs/screenshots/home-dark.png" alt="Home screen in dark theme" width="200">
-<img src="docs/screenshots/settings.png" alt="Settings screen" width="200">
+<img src="docs/screenshots/home.png" alt="Home screen with odometer, fuel and trip readings" width="24%">
+<img src="docs/screenshots/navigate.png" alt="Navigation screen showing the next turn" width="24%">
+<img src="docs/screenshots/home-dark.png" alt="Home screen in dark theme" width="24%">
+<img src="docs/screenshots/settings.png" alt="Settings screen" width="24%">
 </p>
 
 ## Why it exists

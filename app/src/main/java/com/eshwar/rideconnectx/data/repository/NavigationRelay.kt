@@ -178,7 +178,8 @@ class NavigationRelay @Inject constructor(
                 for (l in result.locations) updates.trySend(Update.Fix(GpsCountdown.Fix(
                     lat = l.latitude, lon = l.longitude, accuracyM = l.accuracy,
                     speedMps = if (l.hasSpeed()) l.speed else 0f,
-                    atMs = l.elapsedRealtimeMillis,
+                    // Location.elapsedRealtimeMillis is Android 13+; this works on every version.
+                    atMs = l.elapsedRealtimeNanos / 1_000_000,
                 )))
             }
         }

@@ -13,6 +13,7 @@ First public release.
 - Alert levels: Important apps by default, extra apps only when you switch them on.
 
 ### Improved
+- Navigation works on Android 9 to 12 without stopping.
 - Home with four equal tiles, a reordered Settings, and a simpler first start.
 - Stronger Bluetooth link and reconnect, and better reading of turns from Google Maps.
 - Layouts for large text and landscape. Calm blue theme by default.
